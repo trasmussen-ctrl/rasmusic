@@ -1,0 +1,3740 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>NoteCheck</title>
+<meta name="description" content="Note-reading flashcards for band and orchestra. Play the note on your instrument and the app listens and checks it.">
+<meta name="theme-color" content="#2343c4">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NoteCheck">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f3f4f1;
+  --card: #ffffff;
+  --ink: #15171c;
+  --muted: #5d636e;
+  --line: #dcdfe4;
+  --brand: #2343c4;
+  --brand-ink: #ffffff;
+  --brand-soft: #e6ebfb;
+  --ok: #128a50;
+  --ok-soft: #dff3e8;
+  --bad: #cf3434;
+  --bad-soft: #fbe4e4;
+  --warn: #b86b00;
+  --warn-soft: #fdf0db;
+  --radius: 16px;
+  font: 17px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0f1115; --card: #191c22; --ink: #eef0f4; --muted: #a2a8b3; --line: #2c313a;
+    --brand: #6f8cff; --brand-ink: #0b0f1c; --brand-soft: #1d2440;
+    --ok: #3ccf87; --ok-soft: #12301f; --bad: #ff6b6b; --bad-soft: #3a1717; --warn: #f0a93a; --warn-soft: #36270f;
+  }
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body { margin: 0; background: var(--bg); color: var(--ink); }
+body { min-height: 100dvh; overflow-x: clip; padding-bottom: env(safe-area-inset-bottom); }
+button, select, input { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+h1 { font-size: clamp(24px, 3.2vw, 32px); line-height: 1.1; margin: 0 0 12px; letter-spacing: -0.01em; }
+h2 { font-size: 18px; margin: 20px 0 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 14px; }
+.eyebrow { font-size: 14px; color: var(--muted); font-weight: 600; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+
+/* Top bar */
+.bar {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: calc(8px + env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) 8px max(16px, env(safe-area-inset-left));
+  background: var(--brand); color: var(--brand-ink);
+}
+.brand { display: flex; align-items: center; gap: 10px; background: none; border: 0; font-weight: 750; font-size: 20px; cursor: pointer; padding: 6px 0; color: inherit; }
+.brand svg { width: 32px; height: 32px; }
+.bar-actions { display: flex; gap: 6px; }
+.bar .ghost { color: var(--brand-ink); border-color: color-mix(in srgb, var(--brand-ink) 40%, transparent); }
+.bar .ghost.icon { width: 44px; padding: 0; display: grid; place-items: center; }
+.bar .ghost.icon svg { width: 22px; height: 22px; }
+.bar .with-icon { display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; }
+.bar .with-icon svg { width: 20px; height: 20px; }
+@media (max-width: 420px) { .brand span { display: none; } }
+
+main { max-width: 1240px; margin: 0 auto; padding: 16px max(16px, env(safe-area-inset-left)); }
+
+/* Buttons */
+button { cursor: pointer; }
+.primary, .secondary, .ghost {
+  min-height: 44px; padding: 0 18px; border-radius: 12px; font-weight: 650; border: 1.5px solid transparent;
+}
+.primary { background: var(--brand); color: var(--brand-ink); }
+.primary:disabled { opacity: .45; cursor: default; }
+.secondary { background: var(--brand-soft); color: var(--ink); border-color: transparent; }
+.ghost { background: transparent; border-color: var(--line); }
+.big { min-height: 60px; font-size: 20px; width: 100%; margin-top: 8px; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid color-mix(in srgb, var(--brand) 70%, white); outline-offset: 2px; }
+
+.panel { background: var(--card); border-radius: var(--radius); padding: 20px; border: 1px solid var(--line); }
+
+/* Home */
+.home-grid { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .home-grid { grid-template-columns: minmax(0, 1fr); } }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.chips button { min-height: 40px; padding: 0 14px; border-radius: 999px; border: 1.5px solid var(--line); background: transparent; font-weight: 600; font-size: 15px; }
+.chips button[aria-selected="true"] { background: var(--ink); color: var(--card); border-color: var(--ink); }
+.inst-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.inst-grid button {
+  min-height: 64px; text-align: left; padding: 10px 12px; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card);
+  display: flex; flex-direction: column; justify-content: center; gap: 2px;
+}
+.inst-grid button b { font-weight: 650; line-height: 1.2; }
+.inst-grid button span { font-size: 13px; color: var(--muted); }
+.inst-grid button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+
+.setup { position: sticky; top: 76px; }
+@media (max-width: 860px) { .setup { position: static; } }
+.inst-name { font-size: 26px; font-weight: 750; line-height: 1.15; }
+.preview { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.preview figure { margin: 0; background: var(--bg); border-radius: 10px; padding: 6px 4px 2px; text-align: center; }
+.preview figcaption { font-size: 13px; color: var(--muted); }
+.preview svg { width: 100%; height: 92px; display: block; }
+.field { margin-top: 14px; }
+.field > label, .field > div > label { display: block; font-weight: 650; font-size: 15px; margin-bottom: 6px; }
+.field.two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+@media (max-width: 420px) { .field.two { grid-template-columns: 1fr; } }
+.seg { display: flex; flex-wrap: wrap; gap: 4px; background: var(--bg); padding: 4px; border-radius: 12px; }
+.seg button { flex: 1 1 auto; min-height: 40px; border: 0; border-radius: 9px; background: transparent; font-weight: 600; font-size: 15px; padding: 0 10px; }
+.seg button[aria-pressed="true"] { background: var(--card); box-shadow: 0 1px 3px rgb(0 0 0 / .15); color: var(--brand); }
+.range-row { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.select { width: 100%; min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); padding: 0 10px; font-size: 16px; }
+.range-row select { flex: 1; min-height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); padding: 0 8px; font-size: 16px; }
+
+/* Staff */
+.staff .ink { fill: var(--ink); }
+.staff .note { fill: var(--brand); transition: fill .15s; }
+.staff .note.ok { fill: var(--ok); }
+.staff .note.bad { fill: var(--bad); }
+.staff text { fill: var(--ink); }
+
+/* Practice */
+.practice-top { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.pt-title { flex: 1; display: flex; flex-direction: column; line-height: 1.2; }
+.pt-title strong { font-size: 18px; }
+.pt-title span { font-size: 14px; }
+.pt-stats { display: flex; gap: 18px; }
+@media (max-width: 560px) { .pt-stats { width: 100%; justify-content: space-between; } }
+.pt-stats .hot { color: var(--warn); }
+.pt-stats .urgent { color: var(--bad); }
+.lives { letter-spacing: 2px; color: var(--bad); }
+.pop { position: absolute; left: 50%; top: 18%; transform: translate(-50%, 0); font-size: clamp(28px, 5vw, 44px); font-weight: 800; color: var(--ok); opacity: 0; pointer-events: none; white-space: nowrap; }
+.pop.show { animation: pop 0.9s ease-out; }
+.pop .mult { font-size: .55em; margin-left: 6px; color: var(--warn); }
+@keyframes pop { 0% { opacity: 0; transform: translate(-50%, 12px) scale(.8); } 20% { opacity: 1; transform: translate(-50%, 0) scale(1.05); } 70% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -24px); } }
+.pt-stats div { display: flex; flex-direction: column; align-items: flex-end; font-weight: 700; font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.k { font-size: 12px; color: var(--muted); font-weight: 600; }
+.progress { height: 6px; background: var(--line); border-radius: 3px; margin: 12px 0 16px; overflow: hidden; }
+.progress div { height: 100%; width: 0; background: var(--brand); transition: width .3s; }
+.practice-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px), (orientation: portrait) and (max-width: 1100px) { .practice-grid { grid-template-columns: minmax(0, 1fr); } }
+.flashcard {
+  position: relative; background: var(--card); border-radius: 22px; border: 1px solid var(--line);
+  padding: clamp(8px, 2vw, 24px); display: grid; place-items: center; min-height: 42vh;
+  transition: background .2s, border-color .2s;
+}
+.flashcard.ok { background: var(--ok-soft); border-color: var(--ok); }
+.flashcard.bad { animation: shake .35s; border-color: var(--bad); }
+@keyframes shake { 25% { transform: translateX(-8px); } 50% { transform: translateX(7px); } 75% { transform: translateX(-4px); } }
+#staff-holder { width: 100%; display: grid; place-items: center; }
+#staff-holder svg { width: min(100%, 620px); max-height: 54vh; height: auto; display: block; }
+.toast { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); font-weight: 750; font-size: 22px; padding: 6px 16px; border-radius: 999px; opacity: 0; transition: opacity .15s; white-space: nowrap; pointer-events: none; }
+.toast.show { opacity: 1; }
+.toast.ok { background: var(--ok); color: #fff; }
+.toast.bad { background: var(--bad); color: #fff; }
+.card-actions { display: flex; gap: 8px; margin-top: 10px; }
+.card-actions button { flex: 1; }
+
+.listen, .answer { background: var(--card); border-radius: 22px; border: 1px solid var(--line); padding: 18px; }
+.mic-state { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+.dot { width: 14px; height: 14px; border-radius: 50%; background: var(--line); flex: none; }
+.dot.on { background: var(--ok); box-shadow: 0 0 0 0 color-mix(in srgb, var(--ok) 60%, transparent); animation: pulse 1.6s infinite; }
+.dot.hot { background: var(--brand); animation: none; }
+.dot.err { background: var(--bad); animation: none; }
+@keyframes pulse { 70% { box-shadow: 0 0 0 10px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+.heard { margin: 14px 0 6px; }
+.heard.center { text-align: center; }
+.heard-note { font-size: clamp(40px, 6vw, 56px); font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
+.tuner { margin: 12px 0; }
+.tuner-scale { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-weight: 600; }
+.tuner-track { position: relative; height: 30px; border-radius: 8px; background: linear-gradient(90deg, var(--warn-soft), var(--bg) 35%, var(--bg) 65%, var(--warn-soft)); margin-top: 4px; overflow: hidden; }
+.tuner-zone { position: absolute; top: 0; bottom: 0; left: 50%; width: 40%; transform: translateX(-50%); background: var(--ok-soft); }
+.tuner-track::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; background: var(--ok); transform: translateX(-1px); }
+.tuner-needle { position: absolute; top: 3px; bottom: 3px; width: 6px; border-radius: 3px; left: 50%; transform: translateX(-3px); background: var(--muted); opacity: 0; transition: left .08s linear; z-index: 1; }
+.tuner-needle.show { opacity: 1; }
+.tuner-needle.ok { background: var(--ok); }
+.tuner-needle.warn { background: var(--warn); }
+.tuner-label { text-align: center; font-weight: 700; margin-top: 4px; min-height: 1.5em; }
+.level { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
+.level-fill { height: 100%; width: 0; background: var(--brand); transition: width .06s; }
+.message { font-size: 18px; font-weight: 600; margin: 14px 0 0; min-height: 3em; }
+.message.ok { color: var(--ok); }
+.message.bad { color: var(--bad); }
+.message.warn { color: var(--warn); }
+
+.letters { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.letters button, .accs button { min-height: 64px; font-size: 26px; font-weight: 750; border-radius: 12px; border: 1.5px solid var(--line); background: var(--card); }
+.accs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.accs button { min-height: 52px; font-size: 22px; }
+.accs button[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); }
+.letters button.bad { border-color: var(--bad); background: var(--bad-soft); }
+.letters button.ok { border-color: var(--ok); background: var(--ok-soft); }
+
+/* Results */
+.results { max-width: 820px; margin: 0 auto; }
+.res-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 8px 0 6px; }
+.res-stats .hero { grid-column: 1 / -1; background: var(--brand); color: var(--brand-ink); }
+.res-stats .hero .k { color: inherit; opacity: .85; }
+.res-stats .hero .big-num { font-size: clamp(40px, 8vw, 64px); }
+@media (max-width: 560px) { .res-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.best-banner { margin: -4px 0 12px; font-weight: 700; color: var(--muted); }
+.best-banner.new { color: var(--ok); font-size: 18px; }
+.best-line { margin-top: 14px; padding: 10px 14px; border-radius: 12px; background: var(--bg); font-weight: 600; font-size: 15px; }
+.res-stats div { background: var(--bg); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; }
+.big-num { font-size: clamp(28px, 5vw, 44px); font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.missed { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 8px; }
+.missed figure { margin: 0; background: var(--bg); border-radius: 12px; padding: 6px; text-align: center; }
+.missed svg { width: 100%; height: 96px; display: block; }
+.missed figcaption { font-weight: 700; }
+.res-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+
+/* Tuner */
+.tuner-grid { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 16px; align-items: start; }
+@media (max-width: 860px) { .tuner-grid { grid-template-columns: minmax(0, 1fr); } }
+.small-card { min-height: 0; margin: 8px 0; }
+#tn-staff svg { width: min(100%, 420px); height: auto; max-height: 34vh; display: block; margin: 0 auto; }
+.meter-row { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; margin: 10px 0; font-weight: 600; font-size: 15px; }
+.meter { position: relative; height: 14px; background: var(--bg); border-radius: 7px; overflow: hidden; border: 1px solid var(--line); }
+.meter div { height: 100%; width: 0; background: var(--brand); }
+.meter i { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--ink); left: 0; }
+.row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+
+/* Settings dialog */
+dialog { border: 0; border-radius: 20px; padding: 0; width: min(520px, calc(100vw - 24px)); background: var(--card); color: var(--ink); }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+.dlg { padding: 22px; }
+.dlg h2 { margin-top: 0; font-size: 22px; }
+.stepper { display: flex; align-items: center; gap: 10px; }
+.stepper button { width: 48px; height: 44px; border-radius: 10px; border: 1.5px solid var(--line); background: var(--card); font-size: 22px; }
+.stepper output { font-weight: 700; font-size: 20px; min-width: 90px; text-align: center; font-variant-numeric: tabular-nums; }
+.check { display: flex; gap: 10px; align-items: center; margin-top: 14px; font-weight: 600; min-height: 44px; }
+.check input { width: 22px; height: 22px; }
+.dlg-actions { margin-top: 18px; display: flex; justify-content: flex-end; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  .pop.show { opacity: 1; }
+}
+.missed > p { grid-column: 1 / -1; margin: 0; }
+
+/* Tabs */
+.tabs { display: inline-flex; gap: 4px; background: var(--card); border: 1px solid var(--line); padding: 4px; border-radius: 14px; margin-bottom: 14px; }
+.tabs button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 10px; background: transparent; font-weight: 700; font-size: 16px; }
+.tabs button[aria-selected="true"] { background: var(--brand); color: var(--brand-ink); }
+
+/* Rhythm */
+.levels { display: grid; gap: 8px; margin-top: 12px; }
+.levels button { display: grid; grid-template-columns: 44px minmax(0, 1fr); align-items: center; gap: 4px 12px; text-align: left; padding: 10px 12px; border-radius: 14px; border: 1.5px solid var(--line); background: var(--card); }
+.levels button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand-soft); box-shadow: inset 0 0 0 1px var(--brand); }
+.levels .num { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--bg); }
+.levels button[aria-pressed="true"] .num { background: var(--brand); color: var(--brand-ink); }
+.levels b { font-size: 16px; }
+.levels .lv-sample { display: flex; overflow: hidden; }
+.levels .lv-sample svg { height: 54px; width: auto; flex: none; }
+.rstaff .ink { fill: var(--ink); }
+.rstaff .count { fill: var(--muted); font-family: system-ui, sans-serif; font-weight: 600; }
+.rstaff .ev.good { fill: var(--ok); }
+.rstaff .ev.early, .rstaff .ev.late { fill: var(--warn); }
+.rstaff .ev.miss { fill: var(--bad); }
+.rstaff .ev.now { fill: var(--brand); }
+.rcard { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: clamp(10px, 2vw, 22px); }
+.r-measures { display: flex; flex-wrap: wrap; justify-content: center; row-gap: 6px; }
+.r-measures .meas { position: relative; flex: 0 1 auto; width: calc(var(--w) * var(--scale) * 1px); max-width: 100%; }
+.r-measures .meas svg { width: 100%; height: auto; display: block; }
+.playhead { position: absolute; top: 8%; bottom: 22%; width: 3px; border-radius: 2px; background: var(--brand); opacity: 0; left: 0; }
+.playhead.on { opacity: .75; }
+.r-beats { display: flex; justify-content: center; gap: 10px; margin: 10px 0 2px; }
+.r-beats i { width: 18px; height: 18px; border-radius: 50%; background: var(--line); transition: transform .06s; }
+.r-beats i.on { background: var(--brand); transform: scale(1.25); }
+.r-beats i.on.one { background: var(--warn); }
+.r-beats.big i { width: 26px; height: 26px; }
+.r-msg { text-align: center; font-size: clamp(18px, 2.6vw, 24px); font-weight: 700; margin: 8px 0 0; min-height: 1.6em; }
+.r-msg.count { font-size: clamp(34px, 6vw, 52px); color: var(--brand); }
+.r-msg.ok { color: var(--ok); } .r-msg.bad { color: var(--bad); } .r-msg.warn { color: var(--warn); }
+.r-timeline { margin: 12px auto 0; max-width: 720px; }
+.r-timeline svg { width: 100%; height: 64px; display: block; }
+.r-timeline .exp { fill: var(--muted); }
+.r-timeline .hit { fill: var(--ok); } .r-timeline .off { fill: var(--warn); } .r-timeline .extra { fill: var(--bad); }
+.r-timeline .lbl { fill: var(--muted); font-size: 11px; font-family: system-ui, sans-serif; }
+.r-controls { display: flex; gap: 8px; margin: 12px 0; }
+.r-controls button { flex: 1; min-height: 52px; font-size: 18px; }
+.tap-pad { width: 100%; min-height: 150px; border-radius: 22px; border: 2px dashed var(--brand); background: var(--brand-soft); color: var(--brand); font-size: 28px; font-weight: 800; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; touch-action: manipulation; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.tap-pad span { font-size: 14px; font-weight: 600; color: var(--muted); }
+.tap-pad.hit { background: var(--brand); color: var(--brand-ink); }
+.tap-pad.small { min-height: 110px; margin-top: 10px; }
+.r-mic { background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: 16px; }
+@media (max-width: 560px) { .tap-pad { min-height: 120px; } }
+
+</style>
+</head>
+<body>
+<header class="bar">
+  <button class="brand" id="go-home" aria-label="NoteCheck home">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" opacity=".18"/><path d="M5 10h22M5 14h22M5 18h22M5 22h22" stroke="currentColor" stroke-width="1.2"/><ellipse cx="15" cy="20" rx="3.6" ry="2.6" transform="rotate(-20 15 20)" fill="currentColor"/><path d="M18.3 19.2V7.5" stroke="currentColor" stroke-width="1.6"/></svg>
+    <span>NoteCheck</span>
+  </button>
+  <div class="bar-actions">
+    <button class="ghost with-icon" id="home-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 2.5 11.2l1.3 1.5L5 11.7V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1v-8.3l1.2 1 1.3-1.5Z"/></svg>Home</button>
+    <button class="ghost" id="open-tuner">Mic check</button>
+    <button class="ghost icon" id="open-settings" aria-label="Settings">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 15.5A3.5 3.5 0 1 1 12 8.5a3.5 3.5 0 0 1 0 7Zm7.4-2.5a7.6 7.6 0 0 0 0-2l2.1-1.6-2-3.5-2.5 1a7.4 7.4 0 0 0-1.7-1L15 3h-4l-.4 2.5a7.4 7.4 0 0 0-1.7 1l-2.5-1-2 3.5L6.6 11a7.6 7.6 0 0 0 0 2l-2.1 1.6 2 3.5 2.5-1c.5.4 1.1.8 1.7 1L11 21h4l.4-2.5c.6-.2 1.2-.6 1.7-1l2.5 1 2-3.5Z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main>
+  <nav class="tabs" id="main-tabs" aria-label="Trainer">
+    <button type="button" data-tab="home" aria-selected="true">Note reading</button>
+    <button type="button" data-tab="rhythm" aria-selected="false">Rhythm</button>
+  </nav>
+  <!-- HOME / SETUP -->
+  <section id="screen-home" class="screen">
+    <div class="home-grid">
+      <div class="panel">
+        <h1>Choose your instrument</h1>
+        <div class="chips" id="family-chips" role="tablist" aria-label="Instrument families"></div>
+        <div class="inst-grid" id="inst-grid"></div>
+      </div>
+      <div class="panel setup" id="setup">
+        <div class="selected-inst">
+          <div>
+            <div class="eyebrow">Practicing on</div>
+            <div class="inst-name" id="setup-inst-name">—</div>
+            <div class="muted" id="setup-inst-key"></div>
+          </div>
+        </div>
+        <div class="preview" id="setup-preview"></div>
+        <div class="field" id="clef-field">
+          <label>Clef</label>
+          <div class="seg" id="clef-seg"></div>
+        </div>
+        <div class="field">
+          <label>Note range</label>
+          <div class="seg" id="level-seg"></div>
+          <div class="range-row" id="custom-range" hidden>
+            <label class="sr" for="range-lo">Lowest note</label><select id="range-lo"></select>
+            <span>to</span>
+            <label class="sr" for="range-hi">Highest note</label><select id="range-hi"></select>
+          </div>
+          <div class="muted small" id="range-text"></div>
+        </div>
+        <div class="field">
+          <label for="key-select">Key signature</label>
+          <select id="key-select" class="select"></select>
+          <div class="muted small" id="key-text"></div>
+        </div>
+        <div class="field">
+          <label>Notes</label>
+          <div class="seg" id="acc-seg"></div>
+        </div>
+        <div class="field">
+          <label>Game</label>
+          <div class="seg" id="game-seg"></div>
+          <div class="muted small" id="game-blurb"></div>
+        </div>
+        <div class="field two">
+          <div id="len-field">
+            <label id="len-label">Cards</label>
+            <div class="seg" id="count-seg"></div>
+          </div>
+          <div>
+            <label>How to answer</label>
+            <div class="seg" id="mode-seg"></div>
+          </div>
+        </div>
+        <div class="best-line" id="home-best" hidden></div>
+        <button class="primary big" id="start">Start</button>
+        <p class="muted small" id="home-hint"></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- PRACTICE -->
+  <section id="screen-practice" class="screen" hidden>
+    <div class="practice-top">
+      <button class="ghost" id="end-session">End</button>
+      <div class="pt-title"><strong id="pt-inst"></strong><span class="muted" id="pt-clef"></span></div>
+      <div class="pt-stats">
+        <div><span class="k" id="pt-first-k">Card</span><span id="pt-card">1/20</span></div>
+        <div><span class="k">Points</span><span id="pt-points">0</span></div>
+        <div><span class="k">Streak</span><span id="pt-streak">0</span></div>
+        <div><span class="k">Accuracy</span><span id="pt-acc">–</span></div>
+      </div>
+    </div>
+    <div class="progress"><div id="pt-progress"></div></div>
+    <div class="practice-grid">
+      <div class="card-wrap">
+        <div class="flashcard" id="flashcard">
+          <div id="staff-holder"></div>
+          <div class="pop" id="pop" aria-hidden="true"></div>
+          <div class="toast" id="toast" aria-live="polite"></div>
+        </div>
+        <div class="card-actions">
+          <button class="secondary" id="hear">Hear it</button>
+          <button class="secondary" id="skip">Skip</button>
+        </div>
+      </div>
+
+      <div class="listen" id="listen-panel">
+        <div class="mic-state"><span class="dot" id="mic-dot"></span><span id="mic-text">Starting microphone…</span></div>
+        <div class="heard">
+          <div class="eyebrow">You're playing</div>
+          <div class="heard-note" id="heard-note">–</div>
+          <div class="muted small" id="heard-concert">&nbsp;</div>
+        </div>
+        <div class="tuner" aria-hidden="true">
+          <div class="tuner-scale"><span>♭ 60¢ flat</span><span>in tune</span><span>60¢ sharp ♯</span></div>
+          <div class="tuner-track"><div class="tuner-zone" id="tuner-zone"></div><div class="tuner-needle" id="tuner-needle"></div></div>
+          <div class="tuner-label" id="tuner-label">&nbsp;</div>
+        </div>
+        <div class="level"><div class="level-fill" id="level-fill"></div></div>
+        <p class="message" id="message" aria-live="polite">Play the note shown on the staff.</p>
+      </div>
+
+      <div class="answer" id="answer-panel" hidden>
+        <div class="eyebrow">Which note is this?</div>
+        <div class="letters" id="letters"></div>
+        <div class="accs" id="accs"></div>
+        <p class="message" id="name-message" aria-live="polite">Tap the note name.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- RESULTS -->
+  <section id="screen-results" class="screen" hidden>
+    <div class="panel results">
+      <div class="eyebrow" id="res-inst"></div>
+      <h1 id="res-title">Nice work</h1>
+      <p class="best-banner" id="res-best" hidden></p>
+      <div class="res-stats">
+        <div class="hero"><span class="big-num" id="res-points">0</span><span class="k">points</span></div>
+        <div><span class="big-num" id="res-score">0/0</span><span class="k">first try</span></div>
+        <div><span class="big-num" id="res-acc">0%</span><span class="k">accuracy</span></div>
+        <div><span class="big-num" id="res-streak">0</span><span class="k">best streak</span></div>
+        <div><span class="big-num" id="res-time">0s</span><span class="k">per note</span></div>
+      </div>
+      <h2 id="res-missed-h">Notes to practice</h2>
+      <div class="missed" id="res-missed"></div>
+      <div class="res-actions">
+        <button class="primary" id="res-again">Practice again</button>
+        <button class="secondary" id="res-missed-btn">Practice these notes</button>
+        <button class="ghost" id="res-home">Change setup</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RHYTHM SETUP -->
+  <section id="screen-rhythm" class="screen" hidden>
+    <div class="home-grid">
+      <div class="panel">
+        <h1>Rhythm trainer</h1>
+        <p class="muted">Read the rhythm, then tap it or play it on your instrument in time with the count-in.</p>
+        <div class="levels" id="r-levels"></div>
+      </div>
+      <div class="panel setup">
+        <div class="field">
+          <label>Time signature</label>
+          <div class="seg" id="r-meter"></div>
+        </div>
+        <div class="field">
+          <label>Tempo</label>
+          <div class="stepper"><button type="button" id="r-slower" aria-label="Slower">−</button><output id="r-tempo">80</output><button type="button" id="r-faster" aria-label="Faster">+</button><span class="muted small" id="r-tempo-unit">beats per minute</span></div>
+        </div>
+        <div class="field">
+          <label>How to answer</label>
+          <div class="seg" id="r-input"></div>
+          <div class="muted small" id="r-input-hint"></div>
+        </div>
+        <div class="field two">
+          <div><label>Metronome while playing</label><div class="seg" id="r-clicks"></div></div>
+          <div><label>Counting</label><div class="seg" id="r-counts"></div></div>
+        </div>
+        <div class="field two">
+          <div><label>Rhythms</label><div class="seg" id="r-rounds"></div></div>
+          <div><label>Timing</label><div class="seg" id="r-tol"></div></div>
+        </div>
+        <div class="best-line" id="r-sync-line"></div>
+        <button class="primary big" id="r-start">Start</button>
+        <button class="ghost" id="r-sync" style="width:100%;margin-top:8px">Sync check</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- RHYTHM PRACTICE -->
+  <section id="screen-rplay" class="screen" hidden>
+    <div class="practice-top">
+      <button class="ghost" id="r-end">End</button>
+      <div class="pt-title"><strong id="r-title">Rhythm</strong><span class="muted" id="r-sub"></span></div>
+      <div class="pt-stats">
+        <div><span class="k">Rhythm</span><span id="r-round">1/10</span></div>
+        <div><span class="k">Score</span><span id="r-avg">–</span></div>
+        <div><span class="k">Perfect streak</span><span id="r-streak">0</span></div>
+      </div>
+    </div>
+    <div class="progress"><div id="r-progress"></div></div>
+    <div class="rcard" id="r-card">
+      <div class="r-measures" id="r-measures"></div>
+      <div class="r-beats" id="r-beats" aria-hidden="true"></div>
+      <p class="r-msg" id="r-msg" aria-live="polite">Press Start. You'll get a count-in first.</p>
+      <div class="r-timeline" id="r-timeline" hidden></div>
+      <div class="toast" id="r-toast"></div>
+    </div>
+    <div class="r-controls">
+      <button class="secondary" id="r-hear">Hear it</button>
+      <button class="primary" id="r-go">Start</button>
+      <button class="secondary" id="r-next" hidden>Next rhythm</button>
+    </div>
+    <button class="tap-pad" id="r-tap" type="button">Tap here<span>or press the space bar</span></button>
+    <div class="r-mic" id="r-mic" hidden>
+      <div class="mic-state"><span class="dot" id="r-mic-dot"></span><span id="r-mic-text">Microphone</span></div>
+      <div class="level"><div class="level-fill" id="r-level"></div></div>
+      <p class="muted small">Play each note with a clear attack: tongue every note (no slurs), or clap.</p>
+    </div>
+  </section>
+
+  <!-- RHYTHM RESULTS -->
+  <section id="screen-rresults" class="screen" hidden>
+    <div class="panel results">
+      <div class="eyebrow" id="rr-sub"></div>
+      <h1 id="rr-title">Nice work</h1>
+      <div class="res-stats">
+        <div class="hero"><span class="big-num" id="rr-score">0%</span><span class="k">average score (first try)</span></div>
+        <div><span class="big-num" id="rr-perfect">0</span><span class="k">perfect rhythms</span></div>
+        <div><span class="big-num" id="rr-streak">0</span><span class="k">best perfect streak</span></div>
+        <div><span class="big-num" id="rr-tend">–</span><span class="k">timing tendency</span></div>
+        <div><span class="big-num" id="rr-count">0</span><span class="k">rhythms</span></div>
+      </div>
+      <p class="best-banner" id="rr-advice"></p>
+      <div class="res-actions">
+        <button class="primary" id="rr-again">Practice again</button>
+        <button class="secondary" id="rr-up" hidden>Try the next level</button>
+        <button class="ghost" id="rr-home">Change setup</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SYNC CHECK -->
+  <dialog id="sync-dlg">
+    <div class="dlg">
+      <h2>Sync check</h2>
+      <p id="sync-text">Devices add a small delay between sound, screen and microphone. This measures it so your timing is judged fairly.</p>
+      <div class="r-beats big" id="sync-beats" aria-hidden="true"></div>
+      <button class="tap-pad small" id="sync-tap" type="button" hidden>Tap with each click</button>
+      <p class="message" id="sync-msg"></p>
+      <div class="dlg-actions"><button class="ghost" id="sync-close" type="button">Close</button><button class="primary" id="sync-go" type="button">Start</button></div>
+    </div>
+  </dialog>
+
+  <!-- MIC CHECK / TUNER -->
+  <section id="screen-tuner" class="screen" hidden>
+    <div class="tuner-grid">
+      <div class="panel">
+        <div class="eyebrow">Mic check · <span id="tn-inst"></span></div>
+        <h1>Play any note</h1>
+        <p class="muted">Check that the app hears your instrument clearly before you practice. Notes are shown as written for your instrument.</p>
+        <div class="flashcard small-card"><div id="tn-staff"></div></div>
+        <div class="heard center">
+          <div class="heard-note" id="tn-note">–</div>
+          <div class="muted" id="tn-detail">&nbsp;</div>
+        </div>
+        <div class="tuner">
+          <div class="tuner-scale"><span>♭ 60¢ flat</span><span>in tune</span><span>60¢ sharp ♯</span></div>
+          <div class="tuner-track"><div class="tuner-zone" id="tn-zone"></div><div class="tuner-needle" id="tn-needle"></div></div>
+          <div class="tuner-label" id="tn-label">&nbsp;</div>
+        </div>
+        <button class="primary" id="tn-start">Turn on microphone</button>
+        <p class="message" id="tn-message" aria-live="polite"></p>
+      </div>
+      <div class="panel">
+        <h2>Signal</h2>
+        <div class="meter-row"><span>Loudness</span><div class="meter"><div id="tn-level"></div><i id="tn-gate" title="Noise gate"></i></div></div>
+        <div class="meter-row"><span>Pitch clarity</span><div class="meter"><div id="tn-clarity"></div><i id="tn-clarity-min"></i></div></div>
+        <p class="muted small">Loudness must pass the line to count as playing. Clarity must pass its line for the app to trust the pitch. Breathy or very soft notes score lower.</p>
+        <button class="secondary" id="tn-noise">Measure room noise</button>
+        <p class="muted small" id="tn-noise-text"></p>
+        <h2>Reference pitch</h2>
+        <div class="row">
+          <button class="secondary" id="tn-play-a">Play concert A</button>
+          <span class="muted" id="tn-a4"></span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="settings">
+  <form method="dialog" class="dlg">
+    <h2>Settings</h2>
+    <div class="field">
+      <label for="set-a4">Tuning reference (A4)</label>
+      <div class="stepper"><button type="button" data-step="-1" aria-label="Lower">−</button><output id="set-a4">440 Hz</output><button type="button" data-step="1" aria-label="Higher">+</button></div>
+    </div>
+    <div class="field">
+      <label>Pitch tolerance</label>
+      <div class="seg" id="set-tol"></div>
+      <p class="muted small">How far from perfectly in tune a note can be and still count.</p>
+    </div>
+    <div class="field">
+      <label>Hold the note for</label>
+      <div class="seg" id="set-steady"></div>
+    </div>
+    <div class="field">
+      <label>Note values on cards</label>
+      <div class="seg" id="set-style"></div>
+    </div>
+    <label class="check"><input type="checkbox" id="set-sounds"> Sound when correct</label>
+    <label class="check"><input type="checkbox" id="set-concert"> Show concert pitch for transposing instruments</label>
+    <div class="dlg-actions"><button class="primary" value="close">Done</button></div>
+  </form>
+</dialog>
+
+<script type="module">
+// ---- js/music.js
+const __m_js_music = (() => {
+// Pitch theory helpers. MIDI numbers: C4 (middle C) = 60, A4 = 69.
+// A spelled note is { letter: 0..6 (C..B), acc: -2..2, octave: scientific octave }.
+
+const LETTERS = ['C', 'D', 'E', 'F', 'G', 'A', 'B'];
+const LETTER_PC = [0, 2, 4, 5, 7, 9, 11];
+const ACC_SYMBOL = { '-2': '𝄫', '-1': '♭', '0': '', '1': '♯', '2': '𝄪' };
+
+function noteToMidi(n) {
+  return (n.octave + 1) * 12 + LETTER_PC[n.letter] + n.acc;
+}
+
+/** Diatonic step count from C0; used for staff placement. */
+function diatonicStep(n) {
+  return n.octave * 7 + n.letter;
+}
+
+function noteName(n, withOctave = true) {
+  return LETTERS[n.letter] + ACC_SYMBOL[n.acc] + (withOctave ? n.octave : '');
+}
+
+/** Plain-ASCII key, stable for storage ("Bb4", "F#5"). */
+function noteKey(n) {
+  const a = n.acc === -2 ? 'bb' : n.acc === -1 ? 'b' : n.acc === 1 ? '#' : n.acc === 2 ? 'x' : '';
+  return LETTERS[n.letter] + a + n.octave;
+}
+
+function parseNoteKey(key) {
+  const m = /^([A-G])(bb|b|#|x)?(-?\d)$/.exec(key);
+  if (!m) return null;
+  const acc = { bb: -2, b: -1, '#': 1, x: 2 }[m[2]] ?? 0;
+  return { letter: LETTERS.indexOf(m[1]), acc, octave: +m[3] };
+}
+
+function midiToFreq(m, a4 = 440) {
+  return a4 * 2 ** ((m - 69) / 12);
+}
+
+function freqToMidiFloat(f, a4 = 440) {
+  return 69 + 12 * Math.log2(f / a4);
+}
+
+function isWhiteKey(midi) {
+  return [0, 2, 4, 5, 7, 9, 11].includes(((midi % 12) + 12) % 12);
+}
+
+/** Every spelling of a MIDI number using at most `maxAcc` accidentals. */
+function spellings(midi, maxAcc = 1) {
+  const out = [];
+  const baseOct = Math.floor(midi / 12) - 1;
+  for (let letter = 0; letter < 7; letter++) {
+    for (const octave of [baseOct - 1, baseOct, baseOct + 1]) {
+      const acc = midi - ((octave + 1) * 12 + LETTER_PC[letter]);
+      if (Math.abs(acc) <= maxAcc) out.push({ letter, acc, octave });
+    }
+  }
+  return out;
+}
+
+const FLAT_PCS = new Set([3, 8, 10]); // Eb, Ab, Bb read more naturally as flats in band music
+
+/**
+ * Conventional spelling for display of a heard pitch.
+ * `prefer` may be 'sharp', 'flat' or 'auto' (band-friendly default).
+ */
+function spellMidi(midi, prefer = 'auto') {
+  const opts = spellings(midi, 1);
+  const nat = opts.find(o => o.acc === 0);
+  if (nat) return nat;
+  const pc = ((midi % 12) + 12) % 12;
+  const wantFlat = prefer === 'flat' || (prefer === 'auto' && FLAT_PCS.has(pc));
+  return opts.find(o => o.acc === (wantFlat ? -1 : 1)) || opts[0];
+}
+
+/** Spelling that avoids E#, B#, Cb, Fb unless allowed. */
+function randomSpelling(midi, { allowRare = false, rng = Math.random } = {}) {
+  let opts = spellings(midi, 1);
+  const nat = opts.find(o => o.acc === 0);
+  if (nat) return nat;
+  if (!allowRare) {
+    opts = opts.filter(o => !(['E', 'B'].includes(LETTERS[o.letter]) && o.acc === 1) &&
+                            !(['C', 'F'].includes(LETTERS[o.letter]) && o.acc === -1));
+  }
+  return opts[Math.floor(rng() * opts.length)];
+}
+
+/** Name of a pitch class only, conventional spelling: "C", "E♭"... */
+function pitchClassName(midi) {
+  return noteName(spellMidi(midi), false);
+}
+
+// ---------------------------------------------------------------- key signatures
+// A key is its number of fifths: -7 (7 flats) .. 0 (C major) .. +7 (7 sharps).
+const SHARP_ORDER = [3, 0, 4, 1, 5, 2, 6];   // F C G D A E B (letter indices)
+const FLAT_ORDER = [6, 2, 5, 1, 4, 0, 3];    // B E A D G C F
+const MAJOR_NAMES = ['C♭', 'G♭', 'D♭', 'A♭', 'E♭', 'B♭', 'F', 'C', 'G', 'D', 'A', 'E', 'B', 'F♯', 'C♯'];
+
+/** Accidental (-1, 0, +1) that the key signature gives each letter C..B. */
+function keyAccidentals(fifths) {
+  const acc = [0, 0, 0, 0, 0, 0, 0];
+  if (fifths > 0) SHARP_ORDER.slice(0, fifths).forEach(l => { acc[l] = 1; });
+  if (fifths < 0) FLAT_ORDER.slice(0, -fifths).forEach(l => { acc[l] = -1; });
+  return acc;
+}
+
+function keyName(fifths) {
+  return `${MAJOR_NAMES[fifths + 7]} major`;
+}
+
+function keySignatureText(fifths) {
+  if (fifths === 0) return 'no sharps or flats';
+  const n = Math.abs(fifths);
+  return `${n} ${fifths > 0 ? 'sharp' : 'flat'}${n > 1 ? 's' : ''}`;
+}
+
+/**
+ * Key a player reads when the music sounds in `concertFifths`.
+ * transpose = sounding minus written (e.g. -2 for B♭ trumpet).
+ * Written keys are kept to 6 accidentals or fewer, as band parts are.
+ */
+function writtenKey(concertFifths, transpose) {
+  let f = concertFifths + 7 * (-transpose);
+  f = ((f % 12) + 12) % 12;          // 0..11
+  if (f > 6) f -= 12;                // -5..6
+  if (f === 6 && concertFifths < 0) f = -6;
+  return f;
+}
+
+/** Spelling of `midi` that belongs to the key's major scale, or null. */
+function scaleSpelling(midi, fifths) {
+  const ka = keyAccidentals(fifths);
+  return spellings(midi, 1).find(s => s.acc === ka[s.letter]) || null;
+}
+
+/** Best spelling for a pitch heard in a key: the scale note, else a sharp or flat in the key's direction. */
+function spellInKey(midi, fifths) {
+  const d = scaleSpelling(midi, fifths);
+  if (d) return d;
+  const opts = spellings(midi, 1).filter(o => !isRare(o));
+  const nat = opts.find(o => o.acc === 0);
+  if (nat) return nat;
+  const want = fifths > 0 ? 1 : fifths < 0 ? -1 : (FLAT_PCS.has(((midi % 12) + 12) % 12) ? -1 : 1);
+  return opts.find(o => o.acc === want) || opts[0] || spellMidi(midi);
+}
+
+/** E♯, B♯, C♭ and F♭: correct in some keys, but avoided as chromatic notes. */
+function isRare(n) {
+  const L = LETTERS[n.letter];
+  return (n.acc === 1 && (L === 'E' || L === 'B')) || (n.acc === -1 && (L === 'C' || L === 'F'));
+}
+
+/** Options for a concert-key menu, flats first. */
+const CONCERT_KEYS = [0, -1, -2, -3, -4, -5, -6, 1, 2, 3, 4, 5, 6];
+
+return { CONCERT_KEYS, FLAT_ORDER, LETTERS, SHARP_ORDER, diatonicStep, freqToMidiFloat, isRare, isWhiteKey, keyAccidentals, keyName, keySignatureText, midiToFreq, noteKey, noteName, noteToMidi, parseNoteKey, pitchClassName, randomSpelling, scaleSpelling, spellInKey, spellMidi, spellings, writtenKey };
+})();
+
+// ---- js/instruments.js
+const __m_js_instruments = (() => {
+// Instrument catalogue.
+// transpose = sounding pitch minus written pitch, in semitones.
+//   Bb trumpet: written C5 sounds Bb4  -> -2
+//   Alto sax:   written C5 sounds Eb4  -> -9
+//   Piccolo:    written C5 sounds C6   -> +12
+// Ranges are WRITTEN pitch, per clef, per level: [low, high].
+// To add an instrument, add one entry to INSTRUMENTS; nothing else needs to change.
+
+const { parseNoteKey, noteToMidi } = __m_js_music;
+const m = (k) => noteToMidi(parseNoteKey(k));
+const R = (b, i, a) => ({ beginner: b.map(m), intermediate: i.map(m), advanced: a.map(m) });
+
+// Detection profiles per sound type. clarity = minimum McLeod clarity to trust a frame.
+// holdMs = how long a pitch must stay steady before it is judged.
+const PROFILES = {
+  woodwind: { clarity: 0.86, holdMs: 260 },
+  flute:    { clarity: 0.80, holdMs: 260 },   // breathy tone, weaker periodicity
+  reed:     { clarity: 0.86, holdMs: 260 },
+  brass:    { clarity: 0.82, holdMs: 260 },
+  lowbrass: { clarity: 0.80, holdMs: 320 },   // slow speech, weak fundamental on small mics
+  bowed:    { clarity: 0.84, holdMs: 260 },
+  plucked:  { clarity: 0.78, holdMs: 160 },   // decaying notes: judge quickly
+  keys:     { clarity: 0.78, holdMs: 160 },
+  mallet:   { clarity: 0.75, holdMs: 120 },   // very short sustain, inharmonic attack
+  voice:    { clarity: 0.84, holdMs: 300 },
+  reedfree: { clarity: 0.82, holdMs: 220 },
+};
+
+const FAMILIES = ['Woodwinds', 'Brass', 'Strings', 'Keyboard & percussion', 'Voice & other'];
+
+const INSTRUMENTS = [
+  // ---------- Woodwinds ----------
+  { id: 'flute', name: 'Flute', family: 'Woodwinds', key: 'C', transpose: 0, profile: 'flute',
+    clefs: { treble: R(['D4', 'F5'], ['C4', 'C6'], ['C4', 'C7']) } },
+  { id: 'piccolo', name: 'Piccolo', family: 'Woodwinds', key: 'C (sounds 8va)', transpose: 12, profile: 'flute',
+    clefs: { treble: R(['D4', 'F5'], ['D4', 'D6'], ['D4', 'C7']) } },
+  { id: 'altoflute', name: 'Alto Flute', family: 'Woodwinds', key: 'G', transpose: -5, profile: 'flute',
+    clefs: { treble: R(['D4', 'F5'], ['C4', 'C6'], ['C4', 'G6']) } },
+  { id: 'oboe', name: 'Oboe', family: 'Woodwinds', key: 'C', transpose: 0, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'A5'], ['Bb3', 'G6']) } },
+  { id: 'englishhorn', name: 'English Horn', family: 'Woodwinds', key: 'F', transpose: -7, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'A5'], ['B3', 'G6']) } },
+  { id: 'bassoon', name: 'Bassoon', family: 'Woodwinds', key: 'C', transpose: 0, profile: 'reed',
+    clefs: { bass: R(['G2', 'A3'], ['C2', 'D4'], ['Bb1', 'G4']), tenor: R(['D3', 'G4'], ['C3', 'A4'], ['C3', 'Eb5']) } },
+  { id: 'contrabassoon', name: 'Contrabassoon', family: 'Woodwinds', key: 'C (sounds 8vb)', transpose: -12, profile: 'reed',
+    clefs: { bass: R(['G2', 'A3'], ['C2', 'D4'], ['Bb1', 'F4']) } },
+  { id: 'clarinet', name: 'B♭ Clarinet', family: 'Woodwinds', key: 'B♭', transpose: -2, profile: 'woodwind',
+    clefs: { treble: R(['E3', 'C5'], ['E3', 'G5'], ['E3', 'G6']) } },
+  { id: 'ebclarinet', name: 'E♭ Clarinet', family: 'Woodwinds', key: 'E♭', transpose: 3, profile: 'woodwind',
+    clefs: { treble: R(['G3', 'C5'], ['E3', 'G5'], ['E3', 'E6']) } },
+  { id: 'altoclarinet', name: 'Alto Clarinet', family: 'Woodwinds', key: 'E♭', transpose: -9, profile: 'woodwind',
+    clefs: { treble: R(['G3', 'C5'], ['E3', 'E5'], ['Eb3', 'C6']) } },
+  { id: 'bassclarinet', name: 'Bass Clarinet', family: 'Woodwinds', key: 'B♭ (treble)', transpose: -14, profile: 'woodwind',
+    clefs: { treble: R(['G3', 'C5'], ['E3', 'E5'], ['C3', 'C6']) } },
+  { id: 'contraaltoclarinet', name: 'Contra-alto Clarinet', family: 'Woodwinds', key: 'E♭', transpose: -21, profile: 'woodwind',
+    clefs: { treble: R(['G3', 'C5'], ['E3', 'E5'], ['Eb3', 'G5']) } },
+  { id: 'contrabassclarinet', name: 'Contrabass Clarinet', family: 'Woodwinds', key: 'B♭', transpose: -26, profile: 'woodwind',
+    clefs: { treble: R(['G3', 'C5'], ['E3', 'E5'], ['Eb3', 'G5']) } },
+  { id: 'sopranosax', name: 'Soprano Saxophone', family: 'Woodwinds', key: 'B♭', transpose: -2, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'C6'], ['Bb3', 'F6']) } },
+  { id: 'altosax', name: 'Alto Saxophone', family: 'Woodwinds', key: 'E♭', transpose: -9, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'C6'], ['Bb3', 'F6']) } },
+  { id: 'tenorsax', name: 'Tenor Saxophone', family: 'Woodwinds', key: 'B♭', transpose: -14, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'C6'], ['Bb3', 'F6']) } },
+  { id: 'barisax', name: 'Baritone Saxophone', family: 'Woodwinds', key: 'E♭', transpose: -21, profile: 'reed',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'C6'], ['A3', 'F6']) } },
+
+  // ---------- Brass ----------
+  { id: 'trumpet', name: 'B♭ Trumpet', family: 'Brass', key: 'B♭', transpose: -2, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['F#3', 'C6']) } },
+  { id: 'ctrumpet', name: 'C Trumpet', family: 'Brass', key: 'C', transpose: 0, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['F#3', 'C6']) } },
+  { id: 'cornet', name: 'B♭ Cornet', family: 'Brass', key: 'B♭', transpose: -2, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['F#3', 'C6']) } },
+  { id: 'flugelhorn', name: 'Flugelhorn', family: 'Brass', key: 'B♭', transpose: -2, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['F#3', 'Bb5']) } },
+  { id: 'horn', name: 'French Horn', family: 'Brass', key: 'F', transpose: -7, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['C3', 'C6']) } },
+  { id: 'mellophone', name: 'Mellophone', family: 'Brass', key: 'F', transpose: -7, profile: 'brass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['F#3', 'C6']) } },
+  { id: 'trombone', name: 'Trombone', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['Bb2', 'Bb3'], ['F2', 'F4'], ['E2', 'C5']), tenor: R(['F3', 'G4'], ['D3', 'A4'], ['C3', 'D5']) } },
+  { id: 'basstrombone', name: 'Bass Trombone', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['F2', 'Bb3'], ['C2', 'F4'], ['Bb1', 'Bb4']) } },
+  { id: 'euphonium', name: 'Euphonium (bass clef)', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['Bb2', 'Bb3'], ['F2', 'F4'], ['Bb1', 'C5']), tenor: R(['F3', 'G4'], ['D3', 'A4'], ['C3', 'D5']) } },
+  { id: 'euphoniumtc', name: 'Euphonium (treble clef)', family: 'Brass', key: 'B♭ (treble)', transpose: -14, profile: 'lowbrass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['C3', 'D6']) } },
+  { id: 'baritone', name: 'Baritone (bass clef)', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['Bb2', 'Bb3'], ['F2', 'F4'], ['Bb1', 'C5']) } },
+  { id: 'baritonetc', name: 'Baritone (treble clef)', family: 'Brass', key: 'B♭ (treble)', transpose: -14, profile: 'lowbrass',
+    clefs: { treble: R(['C4', 'C5'], ['G3', 'G5'], ['C3', 'D6']) } },
+  { id: 'tuba', name: 'Tuba', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['Bb1', 'D3'], ['F1', 'F3'], ['D1', 'C4']) } },
+  { id: 'sousaphone', name: 'Sousaphone', family: 'Brass', key: 'C', transpose: 0, profile: 'lowbrass',
+    clefs: { bass: R(['Bb1', 'D3'], ['F1', 'F3'], ['E1', 'Bb3']) } },
+
+  // ---------- Strings ----------
+  { id: 'violin', name: 'Violin', family: 'Strings', key: 'C', transpose: 0, profile: 'bowed',
+    clefs: { treble: R(['G3', 'D5'], ['G3', 'B5'], ['G3', 'C7']) } },
+  { id: 'viola', name: 'Viola', family: 'Strings', key: 'C', transpose: 0, profile: 'bowed',
+    clefs: { alto: R(['C3', 'G4'], ['C3', 'D5'], ['C3', 'C6']), treble: R(['C4', 'G5'], ['C4', 'C6'], ['C4', 'E6']) } },
+  { id: 'cello', name: 'Cello', family: 'Strings', key: 'C', transpose: 0, profile: 'bowed',
+    clefs: { bass: R(['C2', 'A3'], ['C2', 'D4'], ['C2', 'G4']), tenor: R(['D3', 'G4'], ['C3', 'A4'], ['C3', 'D5']), treble: R(['C4', 'G5'], ['C4', 'C6'], ['C4', 'E6']) } },
+  { id: 'doublebass', name: 'Double Bass', family: 'Strings', key: 'C (sounds 8vb)', transpose: -12, profile: 'bowed',
+    clefs: { bass: R(['E2', 'G3'], ['E2', 'D4'], ['E2', 'G4']) } },
+  { id: 'guitar', name: 'Guitar', family: 'Strings', key: 'C (sounds 8vb)', transpose: -12, profile: 'plucked',
+    clefs: { treble8vb: R(['E3', 'G4'], ['E3', 'E5'], ['E3', 'B5']) } },
+  { id: 'bassguitar', name: 'Electric Bass', family: 'Strings', key: 'C (sounds 8vb)', transpose: -12, profile: 'plucked',
+    clefs: { bass: R(['E2', 'G3'], ['E2', 'D4'], ['E2', 'G4']) } },
+
+  // ---------- Keyboard & percussion ----------
+  { id: 'piano', name: 'Piano', family: 'Keyboard & percussion', key: 'C', transpose: 0, profile: 'keys',
+    clefs: { treble: R(['C4', 'C5'], ['A3', 'G5'], ['G3', 'C7']), bass: R(['C3', 'C4'], ['F2', 'E4'], ['A0', 'E4']) } },
+  { id: 'keyboard', name: 'Keyboard', family: 'Keyboard & percussion', key: 'C', transpose: 0, profile: 'keys',
+    clefs: { treble: R(['C4', 'C5'], ['A3', 'G5'], ['G3', 'C7']), bass: R(['C3', 'C4'], ['F2', 'E4'], ['C1', 'E4']) } },
+  { id: 'bells', name: 'Bells (Glockenspiel)', family: 'Keyboard & percussion', key: 'C (sounds 2 octaves up)', transpose: 24, profile: 'mallet',
+    clefs: { treble: R(['G4', 'G5'], ['C4', 'C6'], ['G3', 'C6']) } },
+  { id: 'xylophone', name: 'Xylophone', family: 'Keyboard & percussion', key: 'C (sounds 8va)', transpose: 12, profile: 'mallet',
+    clefs: { treble: R(['C4', 'C5'], ['C4', 'C6'], ['F3', 'C7']) } },
+  { id: 'marimba', name: 'Marimba', family: 'Keyboard & percussion', key: 'C', transpose: 0, profile: 'mallet',
+    clefs: { treble: R(['C4', 'C5'], ['C4', 'C6'], ['C4', 'C7']), bass: R(['C3', 'C4'], ['A2', 'E4'], ['C2', 'E4']) } },
+  { id: 'vibraphone', name: 'Vibraphone', family: 'Keyboard & percussion', key: 'C', transpose: 0, profile: 'keys',
+    clefs: { treble: R(['F3', 'F4'], ['F3', 'C5'], ['F3', 'F6']) } },
+
+  // ---------- Voice & other ----------
+  { id: 'sopranorecorder', name: 'Soprano Recorder', family: 'Voice & other', key: 'C (sounds 8va)', transpose: 12, profile: 'flute',
+    clefs: { treble: R(['G4', 'D5'], ['C4', 'A5'], ['C4', 'D6']) } },
+  { id: 'altorecorder', name: 'Alto Recorder', family: 'Voice & other', key: 'C (F instrument, reads at pitch)', transpose: 0, profile: 'flute',
+    clefs: { treble: R(['C5', 'G5'], ['F4', 'D6'], ['F4', 'G6']) } },
+  { id: 'harmonica', name: 'Harmonica (C)', family: 'Voice & other', key: 'C', transpose: 0, profile: 'reedfree',
+    clefs: { treble: R(['C4', 'C5'], ['C4', 'C6'], ['C4', 'C7']) } },
+  { id: 'soprano', name: 'Soprano voice', family: 'Voice & other', key: 'C', transpose: 0, profile: 'voice',
+    clefs: { treble: R(['D4', 'D5'], ['C4', 'G5'], ['B3', 'C6']) } },
+  { id: 'alto', name: 'Alto voice', family: 'Voice & other', key: 'C', transpose: 0, profile: 'voice',
+    clefs: { treble: R(['A3', 'A4'], ['G3', 'D5'], ['F3', 'F5']) } },
+  { id: 'tenor', name: 'Tenor voice', family: 'Voice & other', key: 'C (treble sounds 8vb)', transpose: -12, profile: 'voice',
+    clefs: { treble8vb: R(['D4', 'D5'], ['C4', 'G5'], ['B3', 'C6']) } },
+  { id: 'bass', name: 'Bass voice', family: 'Voice & other', key: 'C', transpose: 0, profile: 'voice',
+    clefs: { bass: R(['A2', 'C4'], ['F2', 'D4'], ['E2', 'F4']) } },
+];
+
+function getInstrument(id) {
+  return INSTRUMENTS.find(i => i.id === id) || INSTRUMENTS[0];
+}
+
+function clefsOf(inst) {
+  return Object.keys(inst.clefs);
+}
+
+/** Detection settings for an instrument: frequency window from its full sounding range. */
+function detectionProfile(inst) {
+  let lo = Infinity, hi = -Infinity;
+  for (const c of Object.values(inst.clefs)) {
+    lo = Math.min(lo, c.advanced[0]);
+    hi = Math.max(hi, c.advanced[1]);
+  }
+  const sLo = lo + inst.transpose - 3;   // a little margin for wrong notes below the range
+  const sHi = hi + inst.transpose + 3;
+  const f = (mm) => 440 * 2 ** ((mm - 69) / 12);
+  return {
+    ...PROFILES[inst.profile],
+    // Search one octave beyond the range so wrong-octave notes are recognised, not missed.
+    minFreq: Math.max(25, f(sLo - 12)),
+    maxFreq: Math.min(5000, f(sHi + 12)),
+  };
+}
+
+return { FAMILIES, INSTRUMENTS, PROFILES, clefsOf, detectionProfile, getInstrument };
+})();
+
+// ---- js/glyphs.js
+const __m_js_glyphs = (() => {
+// Music glyph outlines extracted from GNU FreeFont FreeSerif (GPL with font exception).
+// Coordinates are font units (1000/em), y axis pointing UP. One staff space = 200 units.
+const GLYPHS = {
+  gClef: { bbox: [120, -291, 542, 900], d: 'M434 2Q464 -103 464 -170Q464 -223 427.0 -257.0Q390 -291 337 -291Q287 -291 250.0 -261.5Q213 -232 213 -190Q213 -160 233.5 -133.5Q254 -107 283.5 -107.0Q313 -107 331.5 -128.5Q350 -150 350 -178Q350 -240 280 -240Q298 -268 338 -268Q353 -268 368.5 -263.5Q384 -259 401.0 -248.0Q418 -237 428.5 -213.5Q439 -190 439 -157Q439 -136 411 -6Q389 -12 356 -12Q259 -12 189.5 60.0Q120 132 120 232Q120 267 131.5 303.0Q143 339 157.5 366.5Q172 394 200.5 428.5Q229 463 248.5 483.5Q268 504 303 539Q280 621 280 689Q280 779 313.0 839.5Q346 900 379 900Q389 900 401.5 887.0Q414 874 426.0 851.0Q438 828 446.5 790.5Q455 753 455 710Q455 551 342 447L368 329Q384 332 397 332Q458 332 500.0 282.5Q542 233 542 162Q542 44 434 2ZM426 746Q426 801 394 801Q358 801 333.0 748.0Q308 695 308 630Q308 588 321 557Q359 580 392.5 639.5Q426 699 426 746ZM498 128Q498 183 466.0 216.0Q434 249 383 249L428 23Q498 52 498 128ZM407 17 361 247Q334 241 311.5 214.0Q289 187 289 158Q289 143 295.0 128.5Q301 114 309.5 104.0Q318 94 327.0 86.0Q336 78 342.0 74.5Q348 71 348 71L340 66Q307 75 277.5 106.0Q248 137 248 184Q248 231 277.5 270.5Q307 310 343 323L325 430Q168 299 168 177Q168 104 223.0 55.0Q278 6 348 6Q365 6 407 17Z' },
+  fClef: { bbox: [75, 166, 607, 757], d: 'M564 704Q582 704 594.5 691.0Q607 678 607.0 661.0Q607 644 593.0 631.0Q579 618 563 618Q521 618 521 663Q521 681 534.0 692.5Q547 704 564 704ZM607 469Q607 450 594.0 437.0Q581 424 564 424Q521 424 521 469Q521 485 533.5 498.0Q546 511 564.0 511.0Q582 511 594.5 497.0Q607 483 607 469ZM285 757Q366 757 421.0 701.5Q476 646 476 569Q476 531 465.5 495.0Q455 459 432.0 426.5Q409 394 386.0 367.0Q363 340 326.0 313.0Q289 286 264.0 267.5Q239 249 196.5 226.0Q154 203 135.5 193.5Q117 184 80 166L75 182Q76 183 102.0 200.0Q128 217 144.0 227.5Q160 238 191.5 263.0Q223 288 244.0 309.5Q265 331 291.5 363.5Q318 396 334.0 427.0Q350 458 361.5 498.0Q373 538 373 578Q373 735 262 735Q225 735 199.0 725.5Q173 716 161.5 702.0Q150 688 145.0 677.5Q140 667 140 659Q140 644 160 644Q168 644 179.0 647.5Q190 651 194 651Q221 651 239.0 634.0Q257 617 257 592Q257 563 235.0 544.0Q213 525 183 525Q144 525 119.0 548.0Q94 571 94 607Q94 673 150.5 715.0Q207 757 285 757Z' },
+  cClef: { bbox: [0, -24, 522, 764], d: 'M372 309Q440 309 481.0 267.0Q522 225 522 156Q522 81 473.0 29.5Q424 -22 353 -22Q292 -22 251.0 5.5Q210 33 210 82Q210 102 227.0 119.5Q244 137 266 137Q290 137 306.5 120.5Q323 104 323 82Q323 67 307.5 47.5Q292 28 292 25Q292 7 327 7Q414 7 414 156Q414 196 410.0 220.5Q406 245 396.0 255.0Q386 265 377.0 267.5Q368 270 350 270Q321 270 301.5 247.0Q282 224 263 167Q239 301 174 357V-24H136V764H174V382Q239 438 263 571Q288 469 350 469Q368 469 377.0 471.0Q386 473 396.0 483.0Q406 493 410.0 517.0Q414 541 414 582Q414 732 327 732Q292 732 292 715Q292 711 307.5 691.5Q323 672 323 657Q323 635 306.5 618.5Q290 602 266 602Q244 602 227.0 619.5Q210 637 210 657Q210 706 251.0 733.5Q292 761 353 761Q424 761 473.0 709.5Q522 658 522 582Q522 516 481.5 473.5Q441 431 372 431Q337 431 302 444L269 370L302 295Q339 309 372 309ZM99 -24H0V764H99Z' },
+  whole: { bbox: [38, -10, 361, 190], d: 'M196 190Q265 190 313.0 163.5Q361 137 361 88Q361 41 314.0 15.5Q267 -10 201 -10Q132 -10 85.0 16.0Q38 42 38 93Q38 129 67.5 152.0Q97 175 130.0 182.5Q163 190 196 190ZM142 119Q142 77 161.0 45.0Q180 13 210 13Q256 13 256 63Q256 103 237.5 134.5Q219 166 187 166Q142 166 142 119Z' },
+  headVoid: { bbox: [35, -10, 275, 192], d: 'M35 59Q35 111 86.0 151.5Q137 192 194 192Q275 192 275 120Q275 64 226.0 27.0Q177 -10 118 -10Q85 -10 60.0 9.5Q35 29 35 59ZM81 29Q134 29 188.5 74.0Q243 119 243 141Q243 155 231 155Q194 155 129.5 112.5Q65 70 65 42Q65 29 81 29Z' },
+  headBlack: { bbox: [35, -10, 275, 192], d: 'M35 59Q35 111 84.5 151.5Q134 192 191 192Q275 192 275 120Q275 64 226.5 27.0Q178 -10 119 -10Q86 -10 60.5 9.5Q35 29 35 59Z' },
+  sharp: { bbox: [50, -279, 365, 675], d: 'M365 24 319 6V-193L275 -209V-10L138 -63V-262L94 -279V-80L50 -96V0L94 17V262L50 245V341L94 358V589L138 606V376L275 429V659L319 675V446L365 464V366L319 348V104L365 122ZM275 88V332L138 279V34Z' },
+  flat: { bbox: [56, -34, 329, 802], d: 'M222 441Q275 441 302.0 408.0Q329 375 329 317Q329 273 299.5 234.0Q270 195 192.5 117.0Q115 39 56 -34V783L99 802V402Q148 441 222 441ZM232 308Q232 373 183 373Q159 373 134.5 358.5Q110 344 99 319V87Q159 155 195.5 214.5Q232 274 232 308Z' },
+  natural: { bbox: [56, -290, 324, 675], d: 'M324 -273 280 -290V3L56 -87V656L99 675V344L324 433ZM280 93V328L99 254V19Z' },
+  flag: { bbox: [0, 177, 222, 767], d: 'M128 177Q133 188 144.5 212.0Q156 236 160.0 245.0Q164 254 171.0 272.0Q178 290 180.5 301.5Q183 313 185.5 329.0Q188 345 188 361Q188 428 138.5 485.5Q89 543 24 547H0V767H23Q32 709 56.0 663.0Q80 617 107.5 587.5Q135 558 161.0 529.5Q187 501 204.5 462.5Q222 424 222 376Q222 291 151 177Z' },
+  cutTime: { bbox: [69, 81, 395, 661], d: 'M251 81H224V177Q157 183 113.0 243.0Q69 303 69 384Q69 447 113.5 501.0Q158 555 224 565V661H251V566Q303 565 347.0 533.0Q391 501 391 451Q391 420 371.0 399.5Q351 379 319 379Q294 379 275.5 396.0Q257 413 257 437Q257 484 327 506Q325 533 265 533Q258 533 251 531V215Q255 214 261 214Q303 214 330.0 251.5Q357 289 364 338H395Q390 268 352.0 224.0Q314 180 251 176ZM224 221V521Q177 489 177 367Q177 306 186.5 270.5Q196 235 224 221Z' },
+  commonTime: { bbox: [69, 176, 395, 566], d: 'M261 214Q303 214 330.0 251.5Q357 289 364 338H395Q389 264 348.5 220.0Q308 176 239 176Q166 176 117.5 237.0Q69 298 69 384Q69 453 121.0 509.5Q173 566 247 566Q300 566 345.5 534.0Q391 502 391 451Q391 420 371.0 399.5Q351 379 319 379Q294 379 275.5 396.0Q257 413 257 437Q257 484 327 506Q325 533 265 533Q177 533 177 367Q177 330 180.0 304.5Q183 279 191.5 257.5Q200 236 217.0 225.0Q234 214 261 214Z' },
+  restQuarter: { bbox: [55, 62, 264, 658], d: 'M55 208Q55 242 77.5 260.0Q100 278 130 278Q150 278 178 267L65 415Q145 487 145 544Q145 589 91 658H136L264 502Q181 404 181 356Q181 310 259 217L243 194Q203 217 176 217Q140 217 140.0 173.0Q140 129 179 84L165 62Q55 144 55 208Z' },
+  restEighth: { bbox: [19, 166, 234, 532], d: 'M136 443Q152 443 175.0 466.5Q198 490 213 511H234L138 166H101L173 426Q126 402 97.0 402.0Q68 402 43.5 422.5Q19 443 19 473Q19 495 35.0 513.5Q51 532 79 532Q106 532 122.0 513.5Q138 495 138 473Q138 458 131 445Q135 443 136 443Z' },
+  restSixteenth: { bbox: [19, -23, 287, 531], d: 'M189 443Q205 443 229.0 467.0Q253 491 265 511H287L138 -23H101L173 237Q126 213 97.0 213.0Q68 213 43.5 233.5Q19 254 19 284Q19 306 35.0 324.5Q51 343 79 343Q106 343 122.0 324.5Q138 306 138 284Q138 269 131 256Q135 254 136 254Q155 254 189 291L226 425Q181 402 149 402Q121 402 96.0 422.0Q71 442 71 472Q71 498 88.5 514.5Q106 531 130 531Q155 531 172.5 514.0Q190 497 190 472Q190 457 184 445Q188 443 189 443Z' },
+  flag2: { bbox: [0, 162, 222, 767], d: 'M222 302Q222 225 184 162H160Q195 232 195 289Q195 321 179.5 349.0Q164 377 132.5 400.0Q101 423 80.5 435.0Q60 447 24 465H0V767H23Q27 732 48.5 699.5Q70 667 98.0 640.5Q126 614 153.5 586.5Q181 559 200.0 522.5Q219 486 219 445Q219 411 203 376Q222 348 222 302ZM194 428Q194 531 30 620Q30 591 42.0 565.0Q54 539 74.0 518.5Q94 498 115.0 481.0Q136 464 158.0 443.5Q180 423 192 405Q194 421 194 428Z' },
+  restWhole: { bbox: [12, 465, 370, 572], d: 'M370 548H297V465H84V548H12V572H370Z' },
+  restHalf: { bbox: [12, 358, 370, 465], d: 'M12.0 382.0H85.0V465.0H298.0V382.0H370.0V358.0H12.0Z' },
+};
+
+return { GLYPHS };
+})();
+
+// ---- js/staff.js
+const __m_js_staff = (() => {
+// Small, dependency-free SVG music engraver for single-note flashcards.
+// Draws a five-line staff, clef, ledger lines, accidentals and a note
+// (whole, half, quarter or eighth) using real music-font glyph outlines.
+
+const { GLYPHS } = __m_js_glyphs;
+const { diatonicStep, keyAccidentals } = __m_js_music;
+const S = 20;              // viewBox units per staff space
+const GS = (S / 200) * 1.08; // glyph scale: notehead ≈ one staff space
+const LINE = 1.3;          // staff line thickness
+const STEM = 1.6;
+
+// Diatonic step of the bottom staff line for each clef.
+const CLEFS = {
+  treble:    { label: 'Treble',      bottom: 4 * 7 + 2 },  // E4
+  treble8vb: { label: 'Treble 8vb',  bottom: 3 * 7 + 2 },  // E3 (sounds an octave lower)
+  bass:      { label: 'Bass',        bottom: 2 * 7 + 4 },  // G2
+  alto:      { label: 'Alto',        bottom: 3 * 7 + 3 },  // F3
+  tenor:     { label: 'Tenor',       bottom: 3 * 7 + 1 },  // D3
+};
+
+/** Staff position: 0 = bottom line, 8 = top line, odd = spaces. */
+function staffPosition(note, clef) {
+  return diatonicStep(note) - CLEFS[clef].bottom;
+}
+
+const yOf = (p, top) => top + (8 - p) * S / 2;
+
+function glyph(name, x, y, scale = GS, flipY = false, cls = '') {
+  const g = GLYPHS[name];
+  const sy = flipY ? scale : -scale;
+  return `<path${cls ? ` class="${cls}"` : ''} transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)} ${sy.toFixed(4)})" d="${g.d}"/>`;
+}
+
+function drawClef(clef, x, top) {
+  switch (clef) {
+    case 'treble':
+    case 'treble8vb': {
+      // G clef: glyph y≈180 is the centre of the curl, which sits on the G line (p=2).
+      const sc = GS * 1.18;
+      let s = glyph('gClef', x - 120 * sc, yOf(2, top) + 180 * sc, sc);
+      if (clef === 'treble8vb') {
+        s += `<text x="${(x + 210 * sc).toFixed(1)}" y="${yOf(-5.2, top).toFixed(1)}" font-size="${S * 0.95}" font-family="Georgia, 'Times New Roman', serif" font-style="italic" text-anchor="middle">8</text>`;
+      }
+      return s;
+    }
+    case 'bass': {
+      // F clef: the head of the hook sits on the F line (p=6); two dots straddle it.
+      const sc = GS * 0.95;
+      const yF = yOf(6, top);
+      let s = glyph('fClef', x - 75 * sc, yF + 558 * sc, sc);
+      return s;
+    }
+    case 'alto':
+    case 'tenor': {
+      // C clef: centre of the glyph marks middle C.
+      const sc = (S * 4) / (764 + 24); // spans the full staff height
+      const p = clef === 'alto' ? 4 : 6;
+      return glyph('cClef', x, yOf(p, top) + ((764 - 24) / 2) * sc, sc);
+    }
+  }
+  return '';
+}
+
+const CLEF_WIDTH = { treble: 3.4, treble8vb: 3.4, bass: 3.6, alto: 3.2, tenor: 3.2 };
+
+// Staff positions (0 = bottom line) of key-signature accidentals, in order.
+const TREBLE_SHARPS = [8, 5, 9, 6, 3, 7, 4];
+const TREBLE_FLATS = [4, 7, 3, 6, 2, 5, 1];
+const KEY_POS = {
+  treble:    { sharps: TREBLE_SHARPS, flats: TREBLE_FLATS },
+  treble8vb: { sharps: TREBLE_SHARPS, flats: TREBLE_FLATS },
+  bass:      { sharps: TREBLE_SHARPS.map(p => p - 2), flats: TREBLE_FLATS.map(p => p - 2) },
+  alto:      { sharps: TREBLE_SHARPS.map(p => p - 1), flats: TREBLE_FLATS.map(p => p - 1) },
+  // Tenor clef sharps start low (F♯ on the second line) so none sit above the staff
+  tenor:     { sharps: [2, 6, 3, 7, 4, 8, 5], flats: TREBLE_FLATS.map(p => p + 1) },
+};
+const ACC_SCALE = GS * 0.56;
+const ACC_ANCHOR = { sharp: 198, natural: 192, flat: 215 };
+
+function accidentalGlyph(name, xLeft, y) {
+  const ab = GLYPHS[name].bbox;
+  return glyph(name, xLeft - ab[0] * ACC_SCALE, y + ACC_ANCHOR[name] * ACC_SCALE, ACC_SCALE);
+}
+
+function keyWidth(fifths) {
+  return fifths ? Math.abs(fifths) * (fifths > 0 ? 1.05 : 0.9) * S + S * 0.6 : 0;
+}
+
+/** Vertical room (staff positions) the note needs, including stem/flag. */
+function noteExtent(note, clef, duration = 'w') {
+  const p = staffPosition(note, clef);
+  if (duration === 'w') return [p - 1, p + 1];
+  const up = p < 4;
+  const end = up ? Math.max(p + 7, 4) : Math.min(p - 7, 4);
+  return [Math.min(p, end) - 1, Math.max(p, end) + 1];
+}
+
+/**
+ * Render a staff.
+ * opts.clef       'treble' | 'treble8vb' | 'bass' | 'alto' | 'tenor'
+ * opts.note       spelled note or null
+ * opts.duration   'w' | 'h' | 'q' | '8'
+ * opts.extent     [minP, maxP] fixed vertical room so the card size does not jump
+ * opts.noteClass  CSS class for the note (colour feedback)
+ * opts.label      accessible label
+ */
+function renderStaff(opts) {
+  const { clef = 'treble', note = null, duration = 'w', noteClass = 'note', label = 'Music staff' } = opts;
+  let [minP, maxP] = opts.extent || [-4, 12];
+  const treble = clef === 'treble' || clef === 'treble8vb';
+  minP = Math.min(minP, clef === 'treble8vb' ? -6 : treble ? -4 : -2);   // room for the clef itself
+  maxP = Math.max(maxP, treble ? 12 : 10);
+  if (note) {
+    const [a, b] = noteExtent(note, clef, duration);
+    minP = Math.min(minP, a);
+    maxP = Math.max(maxP, b);
+  }
+  const top = (maxP - 8) * S / 2 + S * 0.6;
+  const height = top + (8 - minP) * S / 2 + S * 0.6;
+  const clefX = S * 0.7;
+  const fifths = opts.keyFifths || 0;
+  const keyX = (CLEF_WIDTH[clef] + 0.9) * S;
+  const noteX = (CLEF_WIDTH[clef] + 4.2) * S + keyWidth(fifths);
+  const width = noteX + S * 4.2;
+
+  const parts = [];
+  for (let i = 0; i < 5; i++) {
+    const y = yOf(i * 2, top);
+    parts.push(`<rect x="0" y="${(y - LINE / 2).toFixed(2)}" width="${width}" height="${LINE}"/>`);
+  }
+  parts.push(`<rect x="0" y="${yOf(8, top).toFixed(2)}" width="${LINE * 1.4}" height="${(S * 4).toFixed(2)}"/>`);
+  parts.push(drawClef(clef, clefX, top));
+  if (fifths) {
+    const pos = fifths > 0 ? KEY_POS[clef].sharps : KEY_POS[clef].flats;
+    const name = fifths > 0 ? 'sharp' : 'flat';
+    const step = (fifths > 0 ? 1.05 : 0.9) * S;
+    for (let i = 0; i < Math.abs(fifths); i++) parts.push(accidentalGlyph(name, keyX + i * step, yOf(pos[i], top)));
+  }
+
+  if (note) {
+    const p = staffPosition(note, clef);
+    const y = yOf(p, top);
+    const isWhole = duration === 'w';
+    const headName = isWhole ? 'whole' : duration === 'h' ? 'headVoid' : 'headBlack';
+    const hb = GLYPHS[headName].bbox;
+    const headW = (hb[2] - hb[0]) * GS;
+    const headL = noteX - headW / 2;
+    const headR = noteX + headW / 2;
+    const n = [];
+
+    // Ledger lines
+    const ledger = (lp) => {
+      const ly = yOf(lp, top);
+      n.push(`<rect x="${(headL - S * 0.42).toFixed(2)}" y="${(ly - LINE * 0.6).toFixed(2)}" width="${(headW + S * 0.84).toFixed(2)}" height="${LINE * 1.2}"/>`);
+    };
+    for (let lp = 10; lp <= p; lp += 2) ledger(lp);
+    for (let lp = -2; lp >= p; lp -= 2) ledger(lp);
+
+    // Notehead: glyph vertical centre ≈ 90 units
+    n.push(glyph(headName, headL - hb[0] * GS, y + 90 * GS));
+
+    // Stem and flag
+    if (!isWhole) {
+      const up = p < 4;
+      const endP = up ? Math.max(p + 7, 4) : Math.min(p - 7, 4);
+      const yEnd = yOf(endP, top);
+      if (up) {
+        const sx = headR - STEM / 2 - 0.3;
+        n.push(`<rect x="${(sx - STEM / 2).toFixed(2)}" y="${yEnd.toFixed(2)}" width="${STEM}" height="${(y - yEnd - S * 0.15).toFixed(2)}"/>`);
+        if (duration === '8') n.push(glyph('flag', sx - STEM / 2, yEnd + 767 * GS));
+      } else {
+        const sx = headL + STEM / 2 + 0.3;
+        n.push(`<rect x="${(sx - STEM / 2).toFixed(2)}" y="${(y + S * 0.15).toFixed(2)}" width="${STEM}" height="${(yEnd - y - S * 0.15).toFixed(2)}"/>`);
+        if (duration === '8') n.push(glyph('flag', sx - STEM / 2, yEnd - 767 * GS, GS, true));
+      }
+    }
+
+    // Accidental: only when the note differs from what the key signature gives its letter
+    const keyAcc = keyAccidentals(fifths)[note.letter];
+    if (note.acc !== keyAcc || opts.showNatural) {
+      const name = note.acc > 0 ? 'sharp' : note.acc < 0 ? 'flat' : 'natural';
+      const ab = GLYPHS[name].bbox;
+      const right = headL - S * 0.3;
+      const w = (ab[2] - ab[0]) * ACC_SCALE;
+      n.push(accidentalGlyph(name, right - w, y));
+      if (Math.abs(note.acc) === 2) n.push(accidentalGlyph(name, right - 2 * w - S * 0.1, y));
+    }
+    parts.push(`<g class="${noteClass}">${n.join('')}</g>`);
+  }
+
+  return `<svg class="staff" viewBox="0 0 ${width.toFixed(1)} ${height.toFixed(1)}" role="img" aria-label="${label}" xmlns="http://www.w3.org/2000/svg"><g class="ink">${parts.join('')}</g></svg>`;
+}
+
+/** Extent covering every note of a range, so cards in a session share one size. */
+function rangeExtent(notes, clef, durations = ['w']) {
+  let lo = Infinity, hi = -Infinity;
+  for (const nt of notes) for (const d of durations) {
+    const [a, b] = noteExtent(nt, clef, d);
+    lo = Math.min(lo, a); hi = Math.max(hi, b);
+  }
+  return [lo, hi];
+}
+
+return { CLEFS, noteExtent, rangeExtent, renderStaff, staffPosition };
+})();
+
+// ---- js/deck.js
+const __m_js_deck = (() => {
+// Builds the set of notes to practice and deals cards from it.
+const { isWhiteKey, randomSpelling, spellings, noteToMidi, noteKey, scaleSpelling, isRare } = __m_js_music;
+/**
+ * All written notes in [lo, hi] for the session.
+ * Without a key (keyFifths == null):
+ *   accidentals false -> naturals only; true -> naturals plus sharp and flat spellings.
+ * With a key signature:
+ *   accidentals false -> notes of the key only (spelled as the key signature gives them);
+ *   true -> also the notes outside the key, shown with sharps, flats or naturals.
+ */
+function buildPool(lo, hi, accidentals, keyFifths = null) {
+  const pool = [];
+  for (let m = lo; m <= hi; m++) {
+    if (keyFifths != null) {
+      const d = scaleSpelling(m, keyFifths);
+      if (d) pool.push(d);
+      else if (accidentals) {
+        for (const s of spellings(m, 1)) if (!isRare(s)) pool.push(s);
+      }
+    } else if (isWhiteKey(m)) {
+      pool.push(spellings(m, 0)[0]);
+    } else if (accidentals) {
+      for (const s of spellings(m, 1)) {
+        if (s.acc !== 0) pool.push(s);   // C#/Db both appear, so students learn both names
+      }
+    }
+  }
+  return pool;
+}
+
+/** Deal `count` cards (0 = endless), never the same sounding pitch twice in a row. */
+class Deck {
+  constructor(pool, count, rng = Math.random) {
+    this.pool = pool;
+    this.count = count;
+    this.rng = rng;
+    this.dealt = 0;
+    this.prev = null;
+    this.bag = [];
+  }
+  get done() { return this.count > 0 && this.dealt >= this.count; }
+  next() {
+    if (this.done || !this.pool.length) return null;
+    if (!this.bag.length) {
+      this.bag = [...this.pool];
+      for (let i = this.bag.length - 1; i > 0; i--) {
+        const j = Math.floor(this.rng() * (i + 1));
+        [this.bag[i], this.bag[j]] = [this.bag[j], this.bag[i]];
+      }
+    }
+    let idx = this.bag.length - 1;
+    if (this.prev != null && this.pool.length > 1) {
+      const pm = noteToMidi(this.prev);
+      const alt = this.bag.findLastIndex(n => noteToMidi(n) !== pm);
+      if (alt >= 0) idx = alt;
+    }
+    const note = this.bag.splice(idx, 1)[0];
+    this.prev = note;
+    this.dealt++;
+    return note;
+  }
+}
+
+
+return { Deck, buildPool, noteKey, randomSpelling };
+})();
+
+// ---- js/pitch/mpm.js
+const __m_js_pitch_mpm = (() => {
+// McLeod Pitch Method (McLeod & Wyvill, "A Smarter Way to Find Pitch", 2005).
+// Finds the fundamental period from the normalised square difference function
+// (NSDF), which is robust to strong overtones: a harmonic-rich brass or reed tone
+// still repeats once per fundamental period, even when the fundamental itself is weak.
+// Pure module (no DOM), so it runs in the browser and in Node tests.
+
+function nextPow2(n) { let p = 1; while (p < n) p <<= 1; return p; }
+
+class FFT {
+  constructor(n) {
+    this.n = n;
+    this.cos = new Float64Array(n / 2);
+    this.sin = new Float64Array(n / 2);
+    for (let i = 0; i < n / 2; i++) {
+      this.cos[i] = Math.cos(-2 * Math.PI * i / n);
+      this.sin[i] = Math.sin(-2 * Math.PI * i / n);
+    }
+    this.rev = new Uint32Array(n);
+    const bits = Math.log2(n);
+    for (let i = 0; i < n; i++) {
+      let r = 0;
+      for (let b = 0; b < bits; b++) r |= ((i >> b) & 1) << (bits - 1 - b);
+      this.rev[i] = r;
+    }
+  }
+  // In-place complex FFT. inverse=true computes the unscaled inverse.
+  transform(re, im, inverse = false) {
+    const n = this.n, rev = this.rev;
+    for (let i = 0; i < n; i++) {
+      const j = rev[i];
+      if (j > i) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; }
+    }
+    const sgn = inverse ? -1 : 1;
+    for (let size = 2; size <= n; size <<= 1) {
+      const half = size >> 1, step = n / size;
+      for (let start = 0; start < n; start += size) {
+        for (let k = 0; k < half; k++) {
+          const wr = this.cos[k * step], wi = sgn * this.sin[k * step];
+          const a = start + k, b = a + half;
+          const xr = re[b] * wr - im[b] * wi;
+          const xi = re[b] * wi + im[b] * wr;
+          re[b] = re[a] - xr; im[b] = im[a] - xi;
+          re[a] += xr; im[a] += xi;
+        }
+      }
+    }
+  }
+}
+
+class McLeodDetector {
+  /** @param {number} sampleRate  @param {number} size analysis window length (samples) */
+  constructor(sampleRate, size) {
+    this.sampleRate = sampleRate;
+    this.size = size;
+    this.fftSize = nextPow2(size * 2);
+    this.fft = new FFT(this.fftSize);
+    this.re = new Float64Array(this.fftSize);
+    this.im = new Float64Array(this.fftSize);
+    this.nsdf = new Float64Array(size);
+    this.x = new Float64Array(size);
+    this.sr_ = new Float64Array(this.fftSize);
+    this.si_ = new Float64Array(this.fftSize);
+    this.hann = new Float64Array(size);
+    for (let i = 0; i < size; i++) this.hann[i] = 0.5 - 0.5 * Math.cos(2 * Math.PI * i / (size - 1));
+  }
+
+  /**
+   * Refine a period-based estimate using the spectrum: if there is a real partial
+   * within ±0.7 semitone of the estimate, its exact frequency is the fundamental.
+   * This corrects instruments whose overtones are not exact multiples
+   * (piano, bells, guitar: stiff strings and bars), which otherwise read sharp.
+   * If the fundamental is missing (tuba on a small mic), the estimate is kept.
+   */
+  refine(f, n) {
+    const N = this.fftSize, re = this.sr_, im = this.si_, x = this.x, w = this.hann;
+    const binHz = this.sampleRate / N;
+    if (f / binHz < 12) return f;               // too few bins to improve low notes
+    for (let i = 0; i < n; i++) { re[i] = x[i] * w[i]; im[i] = 0; }
+    re.fill(0, n); im.fill(0, n);
+    this.fft.transform(re, im);
+    const half = N >> 1;
+    const mag = (k) => Math.hypot(re[k], im[k]) + 1e-12;
+    let globalMax = 0;
+    const top = Math.min(half - 1, Math.ceil(8 * f / binHz));
+    for (let k = 1; k < top; k++) globalMax = Math.max(globalMax, mag(k));
+    const lo = Math.max(2, Math.floor(f * 2 ** (-0.7 / 12) / binHz));
+    const hi = Math.min(half - 2, Math.ceil(f * 2 ** (0.7 / 12) / binHz));
+    let best = -1, bestMag = 0;
+    for (let k = lo; k <= hi; k++) {
+      const m = mag(k);
+      if (m > bestMag && m >= mag(k - 1) && m >= mag(k + 1)) { best = k; bestMag = m; }
+    }
+    if (best < 0 || bestMag < 0.12 * globalMax) return f;
+    const a = Math.log(mag(best - 1)), b = Math.log(bestMag), c = Math.log(mag(best + 1));
+    const den = a - 2 * b + c;
+    const d = Math.abs(den) > 1e-12 ? Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den)) : 0;
+    const fr = (best + d) * binHz;
+    return Math.abs(1200 * Math.log2(fr / f)) <= 70 ? fr : f;
+  }
+
+  /**
+   * @param {Float32Array} buf time-domain samples (length >= size)
+   * @param {{minFreq:number,maxFreq:number,k?:number}} opts
+   * @returns {{freq:number, clarity:number, rms:number}} freq = 0 when no pitch
+   */
+  detect(buf, { minFreq = 30, maxFreq = 4500, k = 0.9, refine = true } = {}) {
+    const n = this.size, sr = this.sampleRate;
+    const re = this.re, im = this.im, nsdf = this.nsdf;
+
+    // Low-pass (2-pole Butterworth) above the highest expected fundamental.
+    // Bright tones (many high harmonics) otherwise make the NSDF peak at the true
+    // period so narrow that sampling misses its height, causing octave-low errors.
+    const x = this.x;
+    const fc = Math.min(Math.max(maxFreq * 1.3, 1500), 6000, sr * 0.45);
+    const w0 = 2 * Math.PI * fc / sr, alpha = Math.sin(w0) / Math.SQRT2, cw = Math.cos(w0);
+    const a0 = 1 + alpha;
+    const b0 = (1 - cw) / 2 / a0, b1 = (1 - cw) / a0, b2 = b0, a1 = -2 * cw / a0, a2 = (1 - alpha) / a0;
+    let mean = 0;
+    for (let i = 0; i < n; i++) mean += buf[i];
+    mean /= n;
+    let raw = 0;
+    for (let i = 0; i < n; i++) { const v = buf[i] - mean; raw += v * v; }
+    const rms = Math.sqrt(raw / n);   // loudness of the unfiltered input
+    let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+    for (let i = 0; i < n; i++) {
+      const xi = buf[i] - mean;
+      const yi = b0 * xi + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+      x2 = x1; x1 = xi; y2 = y1; y1 = yi;
+      x[i] = yi;
+    }
+    let energy = 0;
+    for (let i = 0; i < n; i++) {
+      const v = x[i];
+      re[i] = v; im[i] = 0;
+      energy += v * v;
+    }
+    re.fill(0, n); im.fill(0, n);
+    if (rms < 1e-5 || energy < 1e-12) return { freq: 0, clarity: 0, rms };
+
+    // Autocorrelation r(tau) via FFT: IFFT(|X|^2)
+    this.fft.transform(re, im);
+    for (let i = 0; i < this.fftSize; i++) { re[i] = re[i] * re[i] + im[i] * im[i]; im[i] = 0; }
+    this.fft.transform(re, im, true);
+    const scale = 1 / this.fftSize;
+
+    const tauMax = Math.min(Math.floor(n / 2), Math.ceil(sr / minFreq) + 2);
+    const tauMin = Math.max(2, Math.floor(sr / maxFreq) - 1);
+
+    // m(tau) = sum x[j]^2 + x[j+tau]^2, updated incrementally
+    let mt = 2 * energy;
+    nsdf[0] = 1;
+    for (let tau = 1; tau <= tauMax; tau++) {
+      const a = x[tau - 1], b = x[n - tau];
+      mt -= a * a + b * b;
+      nsdf[tau] = mt > 1e-12 ? (2 * re[tau] * scale) / mt : 0;
+    }
+
+    // Key maxima: highest point between each positive-going and negative-going zero crossing
+    const peaks = [];
+    let tau = 1;
+    while (tau < tauMax && nsdf[tau] > 0) tau++;        // skip the lobe around zero lag
+    let inLobe = false, best = -1;
+    for (; tau < tauMax; tau++) {
+      if (nsdf[tau] > 0) {
+        if (!inLobe) { inLobe = true; best = tau; }
+        else if (nsdf[tau] > nsdf[best]) best = tau;
+      } else if (inLobe) {
+        inLobe = false;
+        if (best >= tauMin) peaks.push(best);
+      }
+    }
+    if (inLobe && best >= tauMin && best < tauMax - 1) peaks.push(best);
+    if (!peaks.length) return { freq: 0, clarity: 0, rms };
+
+    // Parabolic interpolation gives sub-sample period and true peak height
+    const interp = (p) => {
+      const a = nsdf[p - 1], b = nsdf[p], c = nsdf[p + 1];
+      const den = a - 2 * b + c;
+      if (Math.abs(den) < 1e-12) return { shift: 0, val: b };
+      const sh = Math.max(-0.5, Math.min(0.5, 0.5 * (a - c) / den));
+      return { shift: sh, val: b - 0.25 * (a - c) * sh };
+    };
+    const ip = peaks.map(p => ({ p, ...interp(p) }));
+    let maxVal = 0;
+    for (const q of ip) maxVal = Math.max(maxVal, q.val);
+    const threshold = k * maxVal;
+    const chosen = ip.find(q => q.val >= threshold);
+    const peakVal = chosen.val;
+    const period = chosen.p + chosen.shift;
+    let freq = sr / period;
+    if (refine) freq = this.refine(freq, n);
+    if (freq < minFreq * 0.97 || freq > maxFreq * 1.03) return { freq: 0, clarity: peakVal, rms };
+    return { freq, clarity: Math.min(1, peakVal), rms };
+  }
+}
+
+/** Analysis window large enough to hold two periods of the lowest frequency. */
+function windowSizeFor(sampleRate, minFreq) {
+  const need = Math.ceil(2.2 * sampleRate / minFreq);
+  return Math.min(16384, Math.max(1024, nextPow2(need)));
+}
+
+return { McLeodDetector, windowSizeFor };
+})();
+
+// ---- js/pitch/engine.js
+const __m_js_pitch_engine = (() => {
+// Microphone capture + analysis loop. Emits frames {t, freq, clarity, rms}.
+const { McLeodDetector, windowSizeFor } = __m_js_pitch_mpm;
+function micSupport() {
+  if (!window.isSecureContext) {
+    return { ok: false, reason: 'insecure',
+      message: 'The microphone only works when the app is opened from a secure https:// address (or localhost). Open it from its hosted link.' };
+  }
+  if (!navigator.mediaDevices?.getUserMedia) {
+    return { ok: false, reason: 'unsupported', message: 'This browser does not allow microphone access. Use a current version of Safari, Chrome or Edge.' };
+  }
+  if (!(window.AudioContext || window.webkitAudioContext)) {
+    return { ok: false, reason: 'unsupported', message: 'This browser does not support Web Audio.' };
+  }
+  return { ok: true };
+}
+
+class MicEngine {
+  constructor() {
+    this.ctx = null;
+    this.stream = null;
+    this.analyser = null;
+    this.detector = null;
+    this.profile = { minFreq: 60, maxFreq: 2000 };
+    this.listeners = new Set();
+    this.mutedUntil = 0;
+    this.running = false;
+    this._raf = 0;
+    this._lastRun = 0;
+    this.paused = false;   // true = keep the mic open but skip pitch analysis
+  }
+
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+
+  getContext() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      this.ctx = new AC({ latencyHint: 'interactive' });
+    }
+    return this.ctx;
+  }
+
+  /** Must be called from a click/tap handler (iOS requires a user gesture). */
+  async start() {
+    const sup = micSupport();
+    if (!sup.ok) throw Object.assign(new Error(sup.message), { code: sup.reason });
+    const ctx = this.getContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    if (!this.stream) {
+      try {
+        // Voice-call processing (echo cancellation, noise suppression, auto gain)
+        // distorts or removes sustained musical tones, so ask for it to be off.
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
+        });
+      } catch (e) {
+        const msg = {
+          NotAllowedError: 'Microphone permission was blocked. Allow the microphone for this site in the browser settings, then try again.',
+          SecurityError: 'Microphone permission was blocked. Allow the microphone for this site in the browser settings, then try again.',
+          NotFoundError: 'No microphone was found on this device.',
+          NotReadableError: 'The microphone is being used by another app. Close other apps that use the microphone and try again.',
+        }[e.name] || `Could not start the microphone (${e.name || e.message}).`;
+        throw Object.assign(new Error(msg), { code: e.name });
+      }
+      const src = ctx.createMediaStreamSource(this.stream);
+      const hp = ctx.createBiquadFilter();       // remove rumble / handling noise below the lowest band note
+      hp.type = 'highpass';
+      hp.frequency.value = 22;
+      this.input = hp;                           // other modules (rhythm onsets) listen here too
+      this.analyser = ctx.createAnalyser();
+      this.analyser.smoothingTimeConstant = 0;
+      src.connect(hp).connect(this.analyser);
+      this.stream.getAudioTracks()[0]?.addEventListener('ended', () => this.stop());
+    }
+    this._configure();
+    if (!this.running) {
+      this.running = true;
+      this._loop();
+    }
+  }
+
+  setProfile(profile) {
+    this.profile = profile;
+    if (this.analyser) this._configure();
+  }
+
+  _configure() {
+    const size = windowSizeFor(this.ctx.sampleRate, this.profile.minFreq);
+    if (this.analyser.fftSize !== size) this.analyser.fftSize = size;
+    if (!this.detector || this.detector.size !== size || this.detector.sampleRate !== this.ctx.sampleRate) {
+      this.detector = new McLeodDetector(this.ctx.sampleRate, size);
+      this.buf = new Float32Array(size);
+    }
+  }
+
+  /** Ignore the microphone for a while (e.g. while the app itself plays a sound). */
+  mute(ms) { this.mutedUntil = Math.max(this.mutedUntil, performance.now() + ms); }
+  get muted() { return performance.now() < this.mutedUntil; }
+
+  _loop = () => {
+    if (!this.running) return;
+    this._raf = requestAnimationFrame(this._loop);
+    const now = performance.now();
+    if (this.paused || now - this._lastRun < 28) return;      // ~35 analyses per second is plenty
+    this._lastRun = now;
+    this.analyser.getFloatTimeDomainData(this.buf);
+    const r = this.detector.detect(this.buf, this.profile);
+    const frame = { t: now, ...r, muted: this.muted };
+    for (const fn of this.listeners) fn(frame);
+  };
+
+  stop() {
+    this.running = false;
+    cancelAnimationFrame(this._raf);
+    this.stream?.getTracks().forEach(t => t.stop());
+    this.stream = null;
+    this.analyser = null;
+    this.input = null;
+  }
+}
+
+return { MicEngine, micSupport };
+})();
+
+// ---- js/pitch/judge.js
+const __m_js_pitch_judge = (() => {
+// Turns a stream of raw pitch frames into musical decisions.
+// Pure logic, no audio or DOM, so it can be unit-tested with synthetic frames.
+//
+// A note is judged only when:
+//   * the signal is above the noise gate,
+//   * the detector is confident (clarity),
+//   * and the pitch has stayed within half a semitone for `holdMs`.
+// After any judgement the student must release or change the note before the
+// next judgement, so a held wrong note is not counted over and over.
+// `releaseMidi` remembers which pitch must be let go of; any new pitch, or a
+// silence longer than `dropoutMs`, clears it.
+
+const { freqToMidiFloat } = __m_js_music;
+const DEFAULTS = {
+  a4: 440,
+  toleranceCents: 40,   // accepted distance from the target, in cents
+  holdMs: 260,
+  clarity: 0.86,
+  minGate: 0.008,       // absolute minimum RMS treated as "playing"
+  gateFactor: 3,        // gate = max(minGate, noiseFloor * gateFactor)
+  dropoutMs: 120,       // brief gaps (tonguing, bow change) that don't reset a note
+  unclearMs: 1600,      // loud but no clear pitch for this long -> tell the student
+  maxNoiseFloor: 0.03,
+};
+
+function median(a) {
+  const s = [...a].sort((x, y) => x - y);
+  const mid = s.length >> 1;
+  return s.length % 2 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+class PitchJudge {
+  constructor(opts = {}) {
+    this.opts = { ...DEFAULTS, ...opts };
+    this.noiseFloor = 0.002;
+    this.lastT = null;
+    this.target = null;
+    this.reset();
+  }
+
+  configure(opts) { Object.assign(this.opts, opts); }
+
+  /** Sounding MIDI number the student should produce. */
+  setTarget(midi) {
+    this.target = midi;
+    // Whatever is sounding when the card changes belongs to the previous card.
+    if (this.cand) this.releaseMidi = this.cand.center;
+  }
+
+  reset() {
+    this.cand = null;          // { start, last, frames: [{t, midi}] }
+    this.releaseMidi = null;
+    this.loudSince = null;
+    this.lastUnclearAt = -1e9;
+    this.silentSince = null;
+  }
+
+  setNoiseFloor(rms) { this.noiseFloor = Math.min(Math.max(1e-4, rms), this.opts.maxNoiseFloor); }
+
+  get gate() {
+    return Math.max(this.opts.minGate, this.noiseFloor * this.opts.gateFactor);
+  }
+
+  /**
+   * Feed one analysis frame.
+   * @param {{t:number, freq:number, clarity:number, rms:number}} f
+   * @returns {object} status: { live, event }
+   *   live  = { playing, midiFloat, nearest, cents, valid } for meters
+   *   event = null | { type: 'correct'|'wrongNote'|'wrongOctave'|'outOfTune'|'unclear', ... }
+   */
+  push(f) {
+    const o = this.opts;
+    const loud = f.rms >= this.gate;
+    const valid = loud && f.freq > 0 && f.clarity >= o.clarity;
+
+    // Track the background level from frames that are clearly not a played note.
+    // Time-based so it behaves the same at any frame rate: falls in ~0.3 s, rises in ~5 s,
+    // and is capped so a noisy room can never gate out a student playing close to the mic.
+    const dt = this.lastT == null ? 0 : Math.min(200, Math.max(0, f.t - this.lastT));
+    this.lastT = f.t;
+    if (!loud || f.clarity < 0.5) {
+      const tau = f.rms < this.noiseFloor ? 300 : 5000;
+      this.noiseFloor += (f.rms - this.noiseFloor) * (1 - Math.exp(-dt / tau));
+      this.noiseFloor = Math.min(Math.max(this.noiseFloor, 1e-4), o.maxNoiseFloor);
+    }
+
+    const live = { playing: loud, valid, midiFloat: null, nearest: null, cents: null, rms: f.rms, clarity: f.clarity };
+    let event = null;
+
+    if (!loud) {
+      this.loudSince = null;
+      if (this.silentSince == null) this.silentSince = f.t;
+      if (f.t - this.silentSince > o.dropoutMs) {
+        this.cand = null;
+        this.releaseMidi = null;
+      }
+      return { live, event };
+    }
+    this.silentSince = null;
+    if (this.loudSince == null) this.loudSince = f.t;
+
+    if (!valid) {
+      // Short unclear patches inside a note are tolerated
+      if (this.cand && f.t - this.cand.last > o.dropoutMs) this.cand = null;
+      if (!this.cand && f.t - this.loudSince > o.unclearMs && f.t - this.lastUnclearAt > 2500) {
+        this.lastUnclearAt = f.t;
+        event = { type: 'unclear' };
+      }
+      return { live, event };
+    }
+
+    const midi = freqToMidiFloat(f.freq, o.a4);
+    live.midiFloat = midi;
+    live.nearest = Math.round(midi);
+    live.cents = Math.round((midi - live.nearest) * 100);
+
+    // Same note continuing, or a new one?
+    if (this.cand && Math.abs(midi - this.cand.center) < 0.6 && f.t - this.cand.last <= o.dropoutMs) {
+      this.cand.frames.push({ t: f.t, midi });
+      this.cand.last = f.t;
+      // keep a short history, recentre slowly
+      while (this.cand.frames.length && f.t - this.cand.frames[0].t > 1200) this.cand.frames.shift();
+      this.cand.center = median(this.cand.frames.map(x => x.midi));
+    } else {
+      this.cand = { start: f.t, last: f.t, center: midi, frames: [{ t: f.t, midi }], judged: false };
+      // A clearly different pitch counts as a release.
+      if (this.releaseMidi != null && Math.abs(midi - this.releaseMidi) >= 0.6) this.releaseMidi = null;
+    }
+    this.loudSince = f.t;
+
+    if (this.target == null || this.releaseMidi != null || this.cand.judged) return { live, event };
+    if (f.t - this.cand.start < o.holdMs) return { live, event };
+
+    // Steady long enough: judge using the median of the recent stable stretch
+    const recent = this.cand.frames.filter(x => f.t - x.t <= o.holdMs).map(x => x.midi);
+    const heard = median(recent);
+    const dist = heard - this.target;            // semitones from target
+    const nearest = Math.round(heard);
+    const cents = Math.round((heard - nearest) * 100);
+
+    if (Math.abs(dist) * 100 <= o.toleranceCents) {
+      this.cand.judged = true;
+      this.releaseMidi = heard;
+      event = { type: 'correct', heard, nearest, cents: Math.round(dist * 100) };
+    } else if (Math.abs(dist) < 0.75) {
+      // Right note, poorly tuned: coach, keep listening (not a wrong answer)
+      event = { type: 'outOfTune', heard, nearest: this.target, cents: Math.round(dist * 100) };
+    } else {
+      this.cand.judged = true;
+      this.releaseMidi = heard;
+      const octaveOff = (nearest - this.target) % 12 === 0;
+      event = { type: octaveOff ? 'wrongOctave' : 'wrongNote', heard, nearest, cents,
+                octaves: Math.round((nearest - this.target) / 12) };
+    }
+    return { live, event };
+  }
+}
+
+return { DEFAULTS, PitchJudge };
+})();
+
+// ---- js/synth.js
+const __m_js_synth = (() => {
+// Reference tones and feedback sounds.
+const { midiToFreq } = __m_js_music;
+let wave = null;
+
+/** Play a reference pitch. Returns its length in ms. */
+function playPitch(ctx, midi, a4 = 440, seconds = 1.2) {
+  if (!ctx) return 0;
+  if (ctx.state === 'suspended') ctx.resume();
+  const t0 = ctx.currentTime + 0.02;
+  const osc = ctx.createOscillator();
+  // A few harmonics so low notes are audible on small speakers
+  if (!wave) {
+    const real = new Float32Array([0, 0, 0, 0, 0, 0, 0]);
+    const imag = new Float32Array([0, 1, 0.55, 0.3, 0.18, 0.1, 0.05]);
+    wave = ctx.createPeriodicWave(real, imag);
+  }
+  osc.setPeriodicWave(wave);
+  osc.frequency.value = midiToFreq(midi, a4);
+  const g = ctx.createGain();
+  g.gain.setValueAtTime(0, t0);
+  g.gain.linearRampToValueAtTime(0.28, t0 + 0.04);
+  g.gain.setValueAtTime(0.28, t0 + seconds - 0.25);
+  g.gain.linearRampToValueAtTime(0, t0 + seconds);
+  osc.connect(g).connect(ctx.destination);
+  osc.start(t0);
+  osc.stop(t0 + seconds + 0.05);
+  return seconds * 1000 + 60;
+}
+
+/** Short two-note "correct" chime. Returns its length in ms. */
+function playChime(ctx) {
+  if (!ctx) return 0;
+  const t0 = ctx.currentTime + 0.01;
+  [[1318.5, 0], [1975.5, 0.09]].forEach(([f, d]) => {
+    const o = ctx.createOscillator();
+    o.type = 'sine';
+    o.frequency.value = f;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t0 + d);
+    g.gain.linearRampToValueAtTime(0.12, t0 + d + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0005, t0 + d + 0.25);
+    o.connect(g).connect(ctx.destination);
+    o.start(t0 + d);
+    o.stop(t0 + d + 0.3);
+  });
+  return 380;
+}
+
+return { playChime, playPitch };
+})();
+
+// ---- js/storage.js
+const __m_js_storage = (() => {
+// Local persistence (this device only). Everything lives under one key.
+const KEY = 'notecheck.v1';
+
+const DEFAULT_STATE = {
+  settings: {
+    a4: 440,
+    toleranceCents: 40,
+    steadiness: 'normal',     // quick | normal | careful
+    sounds: true,
+    showConcert: true,
+    noteStyle: 'whole',       // whole | mixed
+    noiseFloor: null,
+  },
+  setup: {
+    instrument: null,
+    clef: null,
+    level: 'beginner',
+    custom: null,             // [lo, hi] written MIDI
+    accidentals: false,
+    count: 20,
+    mode: 'play',             // play | name
+    game: 'cards',            // cards | timed | survival
+    key: null,                // concert key in fifths (-6..6), or null for no key signature
+    seconds: 60,
+  },
+  sessions: [],               // most recent last
+  noteStats: {},              // { [instrumentId]: { [noteKey]: { seen, firstTry } } }
+  bests: {},                  // { [bestKey]: { points, streak, correct, date } }
+  rhythm: {
+    level: 1, meter: '4/4', tempo: 80, input: 'tap', clicks: true, counts: true,
+    rounds: 10, tolerance: 'normal', tapOffset: null, micOffset: null,
+  },
+  tab: 'home',
+};
+
+let memory = null;
+
+function load() {
+  if (memory) return memory;
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
+  memory = {
+    settings: { ...DEFAULT_STATE.settings, ...(saved?.settings || {}) },
+    setup: { ...DEFAULT_STATE.setup, ...(saved?.setup || {}) },
+    sessions: Array.isArray(saved?.sessions) ? saved.sessions : [],
+    noteStats: saved?.noteStats && typeof saved.noteStats === 'object' ? saved.noteStats : {},
+    bests: saved?.bests && typeof saved.bests === 'object' ? saved.bests : {},
+    rhythm: { ...DEFAULT_STATE.rhythm, ...(saved?.rhythm || {}) },
+    tab: saved?.tab === 'rhythm' ? 'rhythm' : 'home',
+  };
+  return memory;
+}
+
+function save() {
+  if (!memory) return;
+  if (memory.sessions.length > 300) memory.sessions = memory.sessions.slice(-300);
+  try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* storage full or blocked: keep working in memory */ }
+}
+
+function recordSession(session) {
+  const st = load();
+  st.sessions.push(session);
+  const byInst = (st.noteStats[session.instrument] ||= {});
+  for (const c of session.cards) {
+    const s = (byInst[c.note] ||= { seen: 0, firstTry: 0 });
+    s.seen++;
+    if (c.firstTry) s.firstTry++;
+  }
+  save();
+}
+
+return { load, recordSession, save };
+})();
+
+// ---- js/game.js
+const __m_js_game = (() => {
+// Game rules: points, streak multipliers, game types and personal-best keys.
+// Pure functions so the rules are easy to tune and test.
+
+const GAMES = {
+  cards:    { label: 'Flashcards',     blurb: 'Work through a set of cards at your own pace.' },
+  timed:    { label: 'Beat the clock', blurb: 'Play as many notes as you can before time runs out.' },
+  survival: { label: 'Three strikes',  blurb: 'Keep going until you miss three times. How far can you get?' },
+};
+
+const LIVES = 3;
+const TIME_OPTIONS = [[30, '30 sec'], [60, '1 min'], [120, '2 min']];
+const STREAK_STEPS = [[20, 4], [10, 3], [5, 2]];   // streak needed -> multiplier
+
+function multiplier(streak) {
+  for (const [need, m] of STREAK_STEPS) if (streak >= need) return m;
+  return 1;
+}
+
+/**
+ * Points for a correct answer.
+ * First try: 100 + up to 100 speed bonus (full under 0.7 s, none after 4 s).
+ * After a miss: 50, no bonus. Both multiplied by the streak multiplier.
+ */
+function pointsFor({ firstTry, ms, streak }) {
+  const base = firstTry ? 100 : 50;
+  const bonus = firstTry ? Math.round(100 * Math.max(0, Math.min(1, 1 - (ms - 700) / 3300))) : 0;
+  return (base + bonus) * multiplier(streak);
+}
+
+/** True when this streak count just reached a new multiplier. */
+function milestone(streak) {
+  return STREAK_STEPS.some(([need]) => need === streak);
+}
+
+/** Personal bests are kept per instrument, clef, answer mode, game and difficulty. */
+function bestKey({ instrument, clef, mode, game, seconds, count, level, custom, accidentals, key }) {
+  const len = game === 'timed' ? `t${seconds}` : game === 'cards' ? `n${count}` : 's';
+  const range = level === 'custom' && custom ? `c${custom[0]}-${custom[1]}` : level;
+  const keyPart = key == null ? '' : `|k${key}`;   // older bests (no key) keep their keys
+  return [instrument, clef, mode, game, len, range, accidentals ? 'acc' : 'nat'].join('|') + keyPart;
+}
+
+return { GAMES, LIVES, STREAK_STEPS, TIME_OPTIONS, bestKey, milestone, multiplier, pointsFor };
+})();
+
+// ---- js/rhythm/patterns.js
+const __m_js_rhythm_patterns = (() => {
+// Rhythm curriculum and exercise generator.
+// Durations are in ticks: 1 tick = a sixteenth note (quarter = 4, half = 8, whole = 16).
+// An event is { ticks, rest }. A measure is an array of events.
+
+const METERS = {
+  '4/4': { label: '4/4', num: 4, den: 4, measureTicks: 16, beatTicks: 4, gridTicks: 4, beamTicks: 4 },
+  '3/4': { label: '3/4', num: 3, den: 4, measureTicks: 12, beatTicks: 4, gridTicks: 4, beamTicks: 4 },
+  '2/4': { label: '2/4', num: 2, den: 4, measureTicks: 8, beatTicks: 4, gridTicks: 4, beamTicks: 4 },
+  '6/8': { label: '6/8', num: 6, den: 8, measureTicks: 12, beatTicks: 6, gridTicks: 6, beamTicks: 6, compound: true },
+  '2/2': { label: 'Cut time', num: 2, den: 2, measureTicks: 16, beatTicks: 8, gridTicks: 4, beamTicks: 4, cut: true },
+};
+
+const LEVELS = [
+  { name: 'Whole, half & quarter notes', short: 'Basics' },
+  { name: 'Rests', short: 'Rests' },
+  { name: 'Eighth notes', short: 'Eighths' },
+  { name: 'Dotted rhythms', short: 'Dotted' },
+  { name: 'Syncopation', short: 'Syncopation' },
+  { name: 'Sixteenth notes', short: 'Sixteenths' },
+  { name: 'Advanced sixteenths', short: 'Advanced' },
+];
+
+const n = (ticks) => ({ ticks, rest: false });
+const r = (ticks) => ({ ticks, rest: true });
+
+// Cells fill whole grid units (a quarter-note beat; a dotted-quarter beat in 6/8).
+// level = first level that uses the cell; starts = allowed starting units (by meter) or null = anywhere.
+const SIMPLE_CELLS = [
+  { level: 1, ev: [n(4)] },
+  { level: 1, ev: [n(8)], even: true },
+  { level: 1, ev: [n(16)], only: ['4/4', '2/2'], starts: [0] },
+  { level: 2, ev: [r(4)] },
+  { level: 2, ev: [r(8)], even: true, notIn: ['3/4'] },
+  { level: 3, ev: [n(2), n(2)] },
+  { level: 4, ev: [n(12)], only: ['3/4', '4/4', '2/2'], starts: [0, 1] },
+  { level: 4, ev: [n(6), n(2)], even: true },
+  { level: 5, ev: [r(2), n(2)] },
+  { level: 5, ev: [n(2), r(2)] },
+  { level: 5, ev: [n(2), n(4), n(2)], even: true },
+  { level: 5, ev: [n(4), n(2), n(2)], even: true },
+  { level: 6, ev: [n(1), n(1), n(1), n(1)] },
+  { level: 6, ev: [n(2), n(1), n(1)] },
+  { level: 6, ev: [n(1), n(1), n(2)] },
+  { level: 7, ev: [n(3), n(1)] },
+  { level: 7, ev: [n(1), n(2), n(1)] },
+  { level: 7, ev: [r(1), n(1), n(1), n(1)] },
+  { level: 7, ev: [n(1), n(3)] },
+];
+
+const COMPOUND_CELLS = [
+  { level: 1, ev: [n(6)] },
+  { level: 1, ev: [n(2), n(2), n(2)] },
+  { level: 1, ev: [n(12)], starts: [0] },
+  { level: 2, ev: [n(4), n(2)] },
+  { level: 2, ev: [r(6)] },
+  { level: 3, ev: [n(2), r(2), n(2)] },
+  { level: 3, ev: [r(2), n(2), n(2)] },
+  { level: 3, ev: [n(4), r(2)] },
+  { level: 6, ev: [n(3), n(1), n(2)] },
+  { level: 4, ev: [n(6), n(4), n(2)], starts: [0] },
+  { level: 5, ev: [n(2), n(4)] },
+  { level: 5, ev: [r(2), n(4)] },
+  { level: 6, ev: [n(1), n(1), n(2), n(2)] },
+  { level: 6, ev: [n(2), n(1), n(1), n(2)] },
+  { level: 6, ev: [n(2), n(2), n(1), n(1)] },
+  { level: 7, ev: [n(1), n(1), n(1), n(1), n(2)] },
+  { level: 7, ev: [n(1), n(1), n(1), n(1), n(1), n(1)] },
+  { level: 7, ev: [n(3), n(1), n(1), n(1)] },
+];
+
+const cellTicks = (c) => c.ev.reduce((a, e) => a + e.ticks, 0);
+
+function cellsFor(meterKey, level) {
+  const m = METERS[meterKey];
+  const pool = m.compound ? COMPOUND_CELLS : SIMPLE_CELLS;
+  return pool.filter(c => c.level <= level && (!c.only || c.only.includes(meterKey)) && (!c.notIn || !c.notIn.includes(meterKey)));
+}
+
+/**
+ * Generate an exercise: `measures` measures that include at least one rhythm from the
+ * chosen level, never two rest cells in a row, and at least half of the time sounding.
+ */
+function generateExercise(meterKey, level, measures = 2, rng = Math.random) {
+  const m = METERS[meterKey];
+  const cells = cellsFor(meterKey, level);
+  const units = m.measureTicks / m.gridTicks;
+  for (let attempt = 0; attempt < 400; attempt++) {
+    const out = [];
+    let hasNew = level === 1, lastRest = false, restTicks = 0;
+    let ok = true;
+    for (let mi = 0; mi < measures && ok; mi++) {
+      const meas = [];
+      let u = 0;
+      while (u < units) {
+        const fits = cells.filter(c => {
+          const len = cellTicks(c) / m.gridTicks;
+          if (!Number.isInteger(len) || u + len > units) return false;
+          if (c.starts && !c.starts.includes(u)) return false;
+          if (c.even && len > 1 && (m.measureTicks === 16) && u % 2) return false;
+          const isRestCell = c.ev.every(e => e.rest);
+          if (isRestCell && (lastRest || (mi === 0 && u === 0))) return false;
+          return true;
+        });
+        if (!fits.length) { ok = false; break; }
+        const weights = fits.map(c => (c.level === level ? 4 : 1) / Math.sqrt(cellTicks(c) / m.gridTicks));
+        let x = rng() * weights.reduce((a, b) => a + b, 0), pick = fits[0];
+        for (let i = 0; i < fits.length; i++) { x -= weights[i]; if (x <= 0) { pick = fits[i]; break; } }
+        meas.push(...pick.ev.map(e => ({ ...e })));
+        if (pick.level === level) hasNew = true;
+        lastRest = pick.ev.every(e => e.rest);
+        restTicks += pick.ev.filter(e => e.rest).reduce((a, e) => a + e.ticks, 0);
+        u += cellTicks(pick) / m.gridTicks;
+      }
+      out.push(meas);
+    }
+    if (!ok || !hasNew) continue;
+    if (restTicks > 0.5 * measures * m.measureTicks) continue;
+    if (!out.flat().some(e => !e.rest)) continue;
+    return out;
+  }
+  return Array.from({ length: measures }, () => [n(m.measureTicks)]);
+}
+
+/** Onset times (in ticks from the start) of every sounding note. */
+function onsetTicks(measures, meterKey) {
+  const m = METERS[meterKey];
+  const out = [];
+  measures.forEach((meas, mi) => {
+    let t = mi * m.measureTicks;
+    for (const e of meas) { if (!e.rest) out.push(t); t += e.ticks; }
+  });
+  return out;
+}
+
+/** Counting syllable for an event starting `pos` ticks into the measure. */
+function countLabel(pos, meterKey) {
+  const m = METERS[meterKey];
+  if (m.compound) return pos % 2 === 0 ? String(pos / 2 + 1) : '';  // 6/8 counted in eighths: 1 2 3 4 5 6
+  if (m.cut) {
+    const beat = Math.floor(pos / 8) + 1, within = pos % 8;   // cut time: counted in half notes
+    return { 0: String(beat), 2: 'e', 4: '&', 6: 'a' }[within] || '';
+  }
+  const beat = Math.floor(pos / 4) + 1, within = pos % 4;
+  return [String(beat), 'e', '&', 'a'][within];
+}
+
+/** Ticks per metronome click (one beat). */
+function beatTicks(meterKey) { return METERS[meterKey].beatTicks; }
+
+return { LEVELS, METERS, beatTicks, countLabel, generateExercise, onsetTicks };
+})();
+
+// ---- js/rhythm/notation.js
+const __m_js_rhythm_notation = (() => {
+// Rhythm notation on a one-line (percussion-style) staff: noteheads, stems, beams,
+// flags, dots, rests, time signatures and barlines. One SVG per measure so lines can wrap.
+const { GLYPHS } = __m_js_glyphs;
+const { METERS, countLabel } = __m_js_rhythm_patterns;
+const S = 20;
+const GS = (S / 200) * 1.08;
+const Y0 = S * 4.6;          // staff line
+const HEIGHT = S * 7.2;
+const STEM_TOP = Y0 - S * 3.5;
+const STEM = 1.6;
+
+function glyph(name, x, y, scale = GS, flipY = false) {
+  const sy = flipY ? scale : -scale;
+  return `<path transform="translate(${x.toFixed(2)} ${y.toFixed(2)}) scale(${scale.toFixed(4)} ${sy.toFixed(4)})" d="${GLYPHS[name].d}"/>`;
+}
+
+const isBeamable = (e) => !e.rest && e.ticks <= 3;
+const beamCount = (e) => (e.ticks === 1 ? 2 : 1);
+const dotted = (t) => t === 3 || t === 6 || t === 12;
+const eventWidth = (t) => S * (1.9 + 2.1 * Math.sqrt(t / 4));
+
+/**
+ * @param {Array<{ticks:number,rest:boolean}>} events one measure
+ * @param {string} meterKey
+ * @param {{timeSig?:boolean, final?:boolean, counts?:boolean, index?:number}} opts
+ * @returns {{svg:string, xs:number[], width:number}} xs = x of each event (viewBox units)
+ */
+function renderMeasure(events, meterKey, opts = {}) {
+  const m = METERS[meterKey];
+  const parts = [];
+  const notes = [];   // per-event group, so we can colour results
+  let x = S * 0.6;
+  const width0 = x;
+
+  // Time signature
+  if (opts.timeSig) {
+    if (m.cut) {
+      const g = GLYPHS.cutTime, sc = GS * 1.25;
+      parts.push(glyph('cutTime', x - g.bbox[0] * sc, Y0 + ((g.bbox[1] + g.bbox[3]) / 2) * sc, sc));
+      x += (g.bbox[2] - g.bbox[0]) * sc + S * 1.2;
+    } else {
+      const fs = S * 2.3;
+      const tx = x + S * 0.8;
+      parts.push(`<text x="${tx}" y="${Y0 - S * 0.12}" font-size="${fs}" font-weight="800" font-family="Georgia, 'Times New Roman', serif" text-anchor="middle">${m.num}</text>`);
+      parts.push(`<text x="${tx}" y="${Y0 + S * 1.62}" font-size="${fs}" font-weight="800" font-family="Georgia, 'Times New Roman', serif" text-anchor="middle">${m.den}</text>`);
+      x += S * 2.6;
+    }
+  }
+  x += S * 0.6;
+
+  // Lay out events
+  const xs = [];
+  let pos = 0;
+  const info = events.map((e) => {
+    const hx = x + S * 0.2;
+    xs.push(hx + S * 0.6);
+    const item = { e, hx, pos };
+    x += eventWidth(e.ticks);
+    pos += e.ticks;
+    return item;
+  });
+  const lineEnd = x + S * 0.2;
+
+  // Beam groups: consecutive beamable notes starting in the same beat
+  const groups = [];
+  let cur = null;
+  for (const it of info) {
+    const beat = Math.floor(it.pos / m.beamTicks);
+    if (isBeamable(it.e) && cur && cur.beat === beat) cur.items.push(it);
+    else if (isBeamable(it.e)) { cur = { beat, items: [it] }; groups.push(cur); }
+    else cur = null;
+  }
+  const grouped = new Set(groups.filter(g => g.items.length > 1).flatMap(g => g.items));
+
+  for (const it of info) {
+    const { e, hx } = it;
+    const g = [];
+    if (e.rest) {
+      const cx = hx + S * 0.6;
+      if (e.ticks >= 16) g.push(`<rect x="${cx - S * 0.6}" y="${Y0}" width="${S * 1.2}" height="${S * 0.5}"/>`);
+      else if (e.ticks >= 8) g.push(`<rect x="${cx - S * 0.6}" y="${Y0 - S * 0.5}" width="${S * 1.2}" height="${S * 0.5}"/>`);
+      else {
+        const name = e.ticks >= 4 ? 'restQuarter' : e.ticks >= 2 ? 'restEighth' : 'restSixteenth';
+        const b = GLYPHS[name].bbox;
+        g.push(glyph(name, cx - ((b[0] + b[2]) / 2) * GS, Y0 + ((b[1] + b[3]) / 2) * GS, GS));
+      }
+      if (dotted(e.ticks)) g.push(`<circle cx="${cx + S * 0.95}" cy="${Y0 - S * 0.5}" r="${S * 0.16}"/>`);
+    } else {
+      const head = e.ticks >= 16 ? 'whole' : e.ticks >= 8 ? 'headVoid' : 'headBlack';
+      const hb = GLYPHS[head].bbox;
+      g.push(glyph(head, hx - hb[0] * GS, Y0 + 90 * GS));
+      const headR = hx + (hb[2] - hb[0]) * GS;
+      if (dotted(e.ticks)) g.push(`<circle cx="${headR + S * 0.45}" cy="${Y0 - S * 0.45}" r="${S * 0.16}"/>`);
+      if (e.ticks < 16) {
+        const sx = headR - STEM / 2 - 0.3;
+        it.stemX = sx;
+        g.push(`<rect x="${(sx - STEM / 2).toFixed(2)}" y="${STEM_TOP}" width="${STEM}" height="${(Y0 - STEM_TOP - S * 0.15).toFixed(2)}"/>`);
+        if (isBeamable(e) && !grouped.has(it)) g.push(glyph(beamCount(e) === 2 ? 'flag2' : 'flag', sx - STEM / 2, STEM_TOP + 767 * GS));
+      }
+    }
+    if (opts.counts) {
+      const lbl = countLabel(it.pos, meterKey);
+      if (lbl) g.push(`<text class="count" x="${hx + S * 0.6}" y="${Y0 + S * 2.4}" font-size="${S * 0.95}" text-anchor="middle">${lbl}</text>`);
+    }
+    notes.push(`<g class="ev" data-i="${notes.length}">${g.join('')}</g>`);
+  }
+
+  // Beams
+  const BEAM = S * 0.5, GAP = S * 0.75;
+  for (const grp of groups) {
+    if (grp.items.length < 2) continue;
+    const a = grp.items[0].stemX - STEM / 2, b = grp.items[grp.items.length - 1].stemX + STEM / 2;
+    parts.push(`<rect x="${a.toFixed(2)}" y="${STEM_TOP}" width="${(b - a).toFixed(2)}" height="${BEAM}"/>`);
+    const it = grp.items;
+    for (let i = 0; i < it.length; i++) {
+      if (beamCount(it[i].e) < 2) continue;
+      const y2 = STEM_TOP + GAP;
+      if (i + 1 < it.length && beamCount(it[i + 1].e) === 2) {
+        const x1 = it[i].stemX - STEM / 2, x2 = it[i + 1].stemX + STEM / 2;
+        parts.push(`<rect x="${x1.toFixed(2)}" y="${y2}" width="${(x2 - x1).toFixed(2)}" height="${BEAM}"/>`);
+      } else if (!(i > 0 && beamCount(it[i - 1].e) === 2)) {
+        // lone sixteenth: partial beam toward its neighbour
+        const left = i === it.length - 1 || (i > 0 && dotted(it[i - 1].e.ticks));
+        const x1 = left ? it[i].stemX - S * 1.0 : it[i].stemX - STEM / 2;
+        parts.push(`<rect x="${x1.toFixed(2)}" y="${y2}" width="${(S * 1.0 + STEM / 2).toFixed(2)}" height="${BEAM}"/>`);
+      }
+    }
+  }
+
+  // Staff line and barline(s)
+  const width = lineEnd + (opts.final ? S * 0.9 : S * 0.3);
+  parts.unshift(`<rect x="0" y="${Y0 - 0.65}" width="${lineEnd}" height="1.3"/>`);
+  const bar = (bx, w) => `<rect x="${bx.toFixed(2)}" y="${Y0 - S * 2}" width="${w}" height="${S * 4}"/>`;
+  parts.push(bar(lineEnd - 1.2, 1.4));
+  if (opts.final) parts.push(bar(lineEnd + S * 0.3, S * 0.4));
+  if (opts.index === 0) parts.push(bar(0, 1.4));
+  if (!opts.final) parts.push(''); // placeholder for symmetry
+
+  const svg = `<svg class="rstaff" viewBox="0 0 ${width.toFixed(1)} ${HEIGHT}" style="--w:${width.toFixed(1)}" role="img" aria-label="Rhythm, measure ${(opts.index || 0) + 1}" xmlns="http://www.w3.org/2000/svg"><g class="ink">${parts.join('')}${notes.join('')}</g></svg>`;
+  return { svg, xs, width, startX: width0 };
+}
+
+return { renderMeasure };
+})();
+
+// ---- js/rhythm/timing.js
+const __m_js_rhythm_timing = (() => {
+// Timing: metronome and rhythm playback (Web Audio), onset detection from the microphone,
+// and scoring a performance against the expected note starts.
+
+// ---------------------------------------------------------------- sounds
+/** Schedule a metronome click at context time `t`. */
+function click(ctx, t, accent = false, gain = 0.5) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'square';
+  o.frequency.value = accent ? 1760 : 1320;
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain * (accent ? 0.35 : 0.22), t + 0.002);
+  g.gain.exponentialRampToValueAtTime(0.0005, t + 0.045);
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.06);
+}
+
+/** A short woodblock-like tone used to demonstrate a rhythm. */
+function block(ctx, t, dur = 0.12) {
+  const o = ctx.createOscillator();
+  const g = ctx.createGain();
+  o.type = 'triangle';
+  o.frequency.setValueAtTime(880, t);
+  o.frequency.exponentialRampToValueAtTime(700, t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(0.5, t + 0.003);
+  g.gain.exponentialRampToValueAtTime(0.001, t + Math.min(0.25, Math.max(0.09, dur)));
+  o.connect(g).connect(ctx.destination);
+  o.start(t);
+  o.stop(t + 0.3);
+}
+
+/** Seconds of latency between scheduling a sound and it leaving the speaker. */
+function outputLatency(ctx) {
+  const v = (ctx.outputLatency || 0) + (ctx.baseLatency || 0);
+  return Number.isFinite(v) ? Math.min(v, 0.3) : 0;
+}
+
+// ---------------------------------------------------------------- onset detection
+/**
+ * Streaming onset detector working on short energy hops (pure: testable in Node).
+ * An onset is a sharp rise in loudness: a clap, a tongued note, a plucked or struck note.
+ * Slurred notes without a new attack are not onsets, so students tongue each note.
+ */
+class OnsetCore {
+  constructor({ hopSec = 128 / 48000, minGate = 0.01, ratio = 2.2, refractory = 0.085, lookback = 0.06 } = {}) {
+    Object.assign(this, { hopSec, minGate, ratio, refractory, lookback });
+    this.hist = [];          // recent smoothed energies
+    this.smooth = [];
+    this.lastOnset = -1;
+    this.floor = 0.002;
+  }
+  get gate() { return Math.max(this.minGate, this.floor * 4); }
+  /** @returns onset time (seconds) or null */
+  push(rms, t) {
+    this.smooth.push(rms);
+    if (this.smooth.length > 3) this.smooth.shift();
+    const e = this.smooth.reduce((a, b) => a + b, 0) / this.smooth.length;
+    const n = Math.max(2, Math.round(this.lookback / this.hopSec));
+    const minPrev = this.hist.length ? Math.min(...this.hist) : 0;
+    this.hist.push(e);
+    if (this.hist.length > n) this.hist.shift();
+    // background level: falls quickly, rises slowly, only from quiet hops
+    if (e < this.gate) this.floor += (e - this.floor) * (e < this.floor ? 0.05 : 0.002);
+    if (e >= this.gate && e >= this.ratio * Math.max(minPrev, this.floor) && e - minPrev > this.gate * 0.6
+        && t - this.lastOnset > this.refractory) {
+      this.lastOnset = t;
+      // the rise began a couple of hops earlier (smoothing delay)
+      return t - this.hopSec * 2;
+    }
+    return null;
+  }
+}
+
+/** Microphone onsets in AudioContext time. Reads an analyser every animation frame. */
+class OnsetDetector {
+  constructor(ctx, input) {
+    this.ctx = ctx;
+    this.an = ctx.createAnalyser();
+    this.an.fftSize = 4096;
+    this.an.smoothingTimeConstant = 0;
+    input.connect(this.an);
+    this.buf = new Float32Array(this.an.fftSize);
+    this.hop = 128;
+    this.core = new OnsetCore({ hopSec: this.hop / ctx.sampleRate });
+    this.lastHopT = -Infinity;
+    this.onsets = [];
+    this.level = 0;
+    this.running = false;
+  }
+  start() { this.running = true; this.lastHopT = this.ctx.currentTime; this._tick(); }
+  stop() { this.running = false; cancelAnimationFrame(this.raf); try { this.an.disconnect(); } catch { /* already */ } }
+  _tick = () => {
+    if (!this.running) return;
+    this.raf = requestAnimationFrame(this._tick);
+    const now = this.ctx.currentTime, sr = this.ctx.sampleRate, N = this.buf.length;
+    this.an.getFloatTimeDomainData(this.buf);
+    let peak = 0;
+    for (let end = this.hop; end <= N; end += this.hop) {
+      const t = now - (N - end) / sr;
+      if (t <= this.lastHopT + 1e-6) continue;          // already processed
+      let s = 0;
+      for (let i = end - this.hop; i < end; i++) s += this.buf[i] * this.buf[i];
+      const rms = Math.sqrt(s / this.hop);
+      peak = Math.max(peak, rms);
+      const on = this.core.push(rms, t);
+      if (on != null) this.onsets.push(on);
+      this.lastHopT = t;
+    }
+    this.level = peak;
+  };
+  take() { const o = this.onsets; this.onsets = []; return o; }
+}
+
+// ---------------------------------------------------------------- scoring
+/**
+ * Compare performed onsets with expected ones (all in seconds, same clock).
+ * window = largest error that still counts; on time = within half of it.
+ */
+function scoreAttempt(expected, performed, window) {
+  const used = new Set();
+  const notes = expected.map((t) => {
+    let best = -1, bestErr = Infinity;
+    performed.forEach((p, i) => {
+      if (used.has(i)) return;
+      const err = p - t;
+      if (Math.abs(err) <= window && Math.abs(err) < Math.abs(bestErr)) { best = i; bestErr = err; }
+    });
+    if (best < 0) return { t, err: null, grade: 'miss' };
+    used.add(best);
+    const grade = Math.abs(bestErr) <= window / 2 ? 'good' : bestErr < 0 ? 'early' : 'late';
+    return { t, err: bestErr, grade };
+  });
+  const first = expected[0] ?? 0, last = expected[expected.length - 1] ?? 0;
+  const extras = performed.filter((p, i) => !used.has(i) && p > first - window && p < last + window * 2);
+  const good = notes.filter(n => n.grade === 'good').length;
+  const close = notes.filter(n => n.grade === 'early' || n.grade === 'late').length;
+  const denom = expected.length + extras.length;
+  const score = denom ? Math.round(100 * (good + 0.5 * close) / denom) : 0;
+  const errs = notes.filter(n => n.err != null).map(n => n.err);
+  const meanErr = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
+  return { notes, extras, good, close, missed: notes.length - good - close, score,
+           perfect: good === expected.length && extras.length === 0, meanErr };
+}
+
+/** Error window (seconds) for a tolerance setting, never more than 40% of the shortest gap. */
+function windowFor(tolerance, expected) {
+  const base = { strict: 0.05, normal: 0.08, relaxed: 0.12 }[tolerance] || 0.08;
+  let minGap = Infinity;
+  for (let i = 1; i < expected.length; i++) minGap = Math.min(minGap, expected[i] - expected[i - 1]);
+  return Math.min(base, minGap * 0.4);
+}
+
+return { OnsetCore, OnsetDetector, block, click, outputLatency, scoreAttempt, windowFor };
+})();
+
+// ---- js/rhythm/page.js
+const __m_js_rhythm_page = (() => {
+// Rhythm trainer screens: setup, practice (count-in, perform, judge), results and sync check.
+const { METERS, LEVELS, generateExercise, beatTicks } = __m_js_rhythm_patterns;
+const { renderMeasure } = __m_js_rhythm_notation;
+const { click, block, outputLatency, OnsetDetector, scoreAttempt, windowFor } = __m_js_rhythm_timing;
+function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
+  const R = st.rhythm;
+  let sess = null;       // current practice session
+  let run = null;        // the attempt or demo in progress
+  let detector = null;   // microphone onsets
+  let rafId = 0;
+
+  const seg = (el, options, current, onPick) => {
+    el.innerHTML = options.map(([v, l]) => `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(current)}">${l}</button>`).join('');
+    el.onclick = (e) => {
+      const b = e.target.closest('button[data-v]');
+      if (!b) return;
+      for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+      onPick(b.dataset.v);
+    };
+  };
+
+  // ------------------------------------------------------------ setup screen
+  function renderSetup() {
+    $('r-levels').innerHTML = LEVELS.map((lv, i) => {
+      const ex = generateExercise(R.meter, i + 1, 1, seededRng(i + 7));
+      const sample = renderMeasure(ex[0], R.meter, { timeSig: false }).svg;
+      return `<button type="button" data-lv="${i + 1}" aria-pressed="${R.level === i + 1}"><span class="num">${i + 1}</span><b>${lv.name}</b><span class="lv-sample">${sample}</span></button>`;
+    }).join('');
+    seg($('r-meter'), Object.entries(METERS).map(([k, m]) => [k, m.label]), R.meter, (v) => { R.meter = v; save(); renderSetup(); });
+    $('r-tempo').textContent = R.tempo;
+    $('r-tempo-unit').textContent = R.meter === '6/8' ? 'dotted-quarter beats per minute' : R.meter === '2/2' ? 'half-note beats per minute' : 'beats per minute';
+    seg($('r-input'), [['tap', 'Tap'], ['mic', 'Play or clap']], R.input, (v) => {
+      R.input = v; R.clicks = v === 'tap'; save(); renderSetup();
+    });
+    $('r-input-hint').textContent = R.input === 'tap'
+      ? 'Tap the big pad or press the space bar on each note.'
+      : 'The microphone listens for the start of each note. Tongue every note or clap.';
+    seg($('r-clicks'), [['true', 'On'], ['false', 'Off']], String(R.clicks), (v) => { R.clicks = v === 'true'; save(); renderSetup(); });
+    seg($('r-counts'), [['true', 'Show'], ['false', 'Hide']], String(R.counts), (v) => { R.counts = v === 'true'; save(); });
+    seg($('r-rounds'), [[5, '5'], [10, '10'], [20, '20']], R.rounds, (v) => { R.rounds = +v; save(); });
+    seg($('r-tol'), [['strict', 'Strict'], ['normal', 'Normal'], ['relaxed', 'Relaxed']], R.tolerance, (v) => { R.tolerance = v; save(); });
+    const off = R.input === 'tap' ? R.tapOffset : R.micOffset;
+    $('r-sync-line').textContent = off == null
+      ? (R.input === 'mic' ? 'Sync check will run automatically the first time (about 5 seconds).' : 'Optional: run a sync check so taps are timed exactly on this device.')
+      : `Synced for this device (${R.input === 'tap' ? 'tapping' : 'microphone'} delay ${Math.round(off * 1000)} ms).`;
+    if (R.input === 'mic' && R.clicks) $('r-input-hint').textContent += ' Metronome on: use earbuds so the microphone doesn\u2019t hear the clicks.';
+  }
+  function seededRng(seed) {
+    let s = seed * 2654435761 >>> 0;
+    return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+  }
+  $('r-levels').onclick = (e) => {
+    const b = e.target.closest('button[data-lv]');
+    if (!b) return;
+    R.level = +b.dataset.lv; save();
+    for (const x of $('r-levels').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+  };
+  $('r-slower').onclick = () => { R.tempo = Math.max(40, R.tempo - 4); $('r-tempo').textContent = R.tempo; save(); };
+  $('r-faster').onclick = () => { R.tempo = Math.min(180, R.tempo + 4); $('r-tempo').textContent = R.tempo; save(); };
+
+  // ------------------------------------------------------------ session
+  $('r-start').onclick = () => startSession();
+
+  function startSession() {
+    sess = { level: R.level, meter: R.meter, tempo: R.tempo, input: R.input, rounds: R.rounds,
+             i: 0, results: [], streak: 0, bestStreak: 0, startedAt: Date.now() };
+    $('r-title').textContent = `Level ${sess.level}: ${LEVELS[sess.level - 1].name}`;
+    $('r-sub').textContent = `${METERS[sess.meter].label} · ${sess.tempo} bpm · ${sess.input === 'tap' ? 'tap' : 'play or clap'}`;
+    $('r-tap').hidden = sess.input !== 'tap';
+    $('r-mic').hidden = sess.input !== 'mic';
+    show('rplay');
+    keepAwake(true);
+    newRhythm();
+  }
+
+  function newRhythm() {
+    stopRun();
+    sess.exercise = generateExercise(sess.meter, sess.level, 2);
+    sess.attempts = 0;
+    drawExercise();
+    $('r-timeline').hidden = true;
+    $('r-next').hidden = true;
+    $('r-go').hidden = false;
+    $('r-go').textContent = 'Start';
+    $('r-hear').disabled = false;
+    msg('Press Start. You\u2019ll get a count-in first.');
+    updateStats();
+  }
+
+  function drawExercise(results = null) {
+    const ex = sess.exercise, mk = sess.meter;
+    const rendered = ex.map((meas, i) => renderMeasure(meas, mk, { timeSig: i === 0, final: i === ex.length - 1, counts: R.counts, index: i }));
+    // One scale for all measures so note sizes match
+    const avail = Math.max(280, $('r-card').clientWidth - 40);
+    const total = rendered.reduce((a, r) => a + r.width, 0);
+    // Fit on one line if it stays readable; otherwise wrap, with every measure at the same size
+    const oneLine = avail / total;
+    const scale = oneLine >= 0.75 ? Math.min(1.25, oneLine)
+      : Math.min(1.25, avail / Math.max(...rendered.map(r => r.width)));
+    sess.layout = rendered.map(r => ({ xs: r.xs, width: r.width }));
+    $('r-measures').innerHTML = rendered.map((r, i) =>
+      `<div class="meas" style="--w:${r.width.toFixed(1)};--scale:${scale.toFixed(3)}">${r.svg}<div class="playhead" id="ph-${i}"></div></div>`).join('');
+    $('r-beats').innerHTML = Array.from({ length: METERS[mk].measureTicks / beatTicks(mk) }, (_, i) => `<i class="${i === 0 ? 'one' : ''}"></i>`).join('');
+    if (results) {
+      // colour each sounding note with its grade
+      let k = 0;
+      ex.forEach((meas, mi) => meas.forEach((e, ei) => {
+        if (e.rest) return;
+        const el = $('r-measures').querySelectorAll('.meas')[mi]?.querySelector(`.ev[data-i="${ei}"]`);
+        if (el) el.classList.add(results.notes[k].grade);
+        k++;
+      }));
+    }
+  }
+
+  function msg(text, cls = '') { const m = $('r-msg'); m.className = 'r-msg ' + cls; m.textContent = text; }
+  let toastT = 0;
+  function toast(text, tone) {
+    const t = $('r-toast'); t.textContent = text; t.className = `toast show ${tone}`;
+    clearTimeout(toastT); toastT = setTimeout(() => { t.className = 'toast'; }, 1300);
+  }
+
+  function updateStats() {
+    $('r-round').textContent = `${Math.min(sess.i + 1, sess.rounds)}/${sess.rounds}`;
+    const done = sess.results;
+    $('r-avg').textContent = done.length ? Math.round(done.reduce((a, r) => a + r.score, 0) / done.length) + '%' : '–';
+    $('r-streak').textContent = String(sess.streak);
+    $('r-progress').style.width = `${100 * sess.i / sess.rounds}%`;
+  }
+
+  // ------------------------------------------------------------ timing plan
+  function plan(ctx) {
+    const mk = sess.meter, m = METERS[mk];
+    const spb = 60 / sess.tempo;                       // seconds per beat (click)
+    const spt = spb / m.beatTicks;                     // seconds per tick
+    const beatsPerBar = m.measureTicks / m.beatTicks;
+    const countIn = beatsPerBar < 3 ? beatsPerBar * 2 : beatsPerBar;
+    const t0 = ctx.currentTime + 0.3;
+    const start = t0 + countIn * spb;
+    const totalTicks = m.measureTicks * sess.exercise.length;
+    const onsets = [];
+    let t = 0;
+    for (const meas of sess.exercise) for (const e of meas) { if (!e.rest) onsets.push(t); t += e.ticks; }
+    return { spb, spt, beatsPerBar, countIn, t0, start, totalTicks, onsetTicks: onsets, end: start + totalTicks * spt };
+  }
+
+  async function ensureMic() {
+    if (sess.input !== 'mic') return true;
+    try {
+      engine.paused = true;
+      await engine.start();
+      if (!detector || detector.ctx !== engine.ctx || !engine.input) {
+        detector?.stop();
+        detector = new OnsetDetector(engine.ctx, engine.input);
+      }
+      if (!detector.running) detector.start();
+      $('r-mic-dot').className = 'dot on';
+      $('r-mic-text').textContent = 'Listening';
+      return true;
+    } catch (err) {
+      $('r-mic-dot').className = 'dot err';
+      $('r-mic-text').textContent = 'Microphone unavailable';
+      msg(err.message, 'bad');
+      return false;
+    }
+  }
+
+  // ------------------------------------------------------------ demo ("Hear it")
+  $('r-hear').onclick = async () => {
+    if (!sess || run) return;
+    const ctx = engine.getContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const p = plan(ctx);
+    for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i % p.beatsPerBar === 0);
+    p.onsetTicks.forEach((tk, i) => {
+      const next = p.onsetTicks[i + 1] ?? p.totalTicks;
+      block(ctx, p.start + tk * p.spt, (next - tk) * p.spt);
+    });
+    for (let b = 0; b < p.totalTicks / METERS[sess.meter].beatTicks; b++) click(ctx, p.start + b * p.spb, b % p.beatsPerBar === 0, 0.25);
+    run = { demo: true, p, ctx };
+    animate();
+  };
+
+  // ------------------------------------------------------------ attempt
+  $('r-go').onclick = async () => {
+    if (!sess || run) return;
+    if (!(await ensureMic())) return;
+    if (sess.input === 'mic' && R.micOffset == null) {
+      msg('Measuring microphone delay…', 'warn');
+      const off = await measureMicSync();
+      if (off == null) { msg('Couldn\u2019t hear the clicks. Turn the volume up, then press Start again (or clap along).', 'bad'); return; }
+      R.micOffset = off; save();
+    }
+    const ctx = engine.getContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    drawExercise();
+    $('r-timeline').hidden = true;
+    const p = plan(ctx);
+    const lat = outputLatency(ctx);
+    for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i % p.beatsPerBar === 0);
+    if (R.clicks) for (let b = 0; b < p.totalTicks / METERS[sess.meter].beatTicks; b++) click(ctx, p.start + b * p.spb, b % p.beatsPerBar === 0, 0.3);
+    const expected = p.onsetTicks.map(tk => p.start + tk * p.spt + lat);   // when each note should be heard
+    run = { demo: false, p, ctx, expected, taps: [], window: windowFor(R.tolerance, expected) };
+    detector?.take();
+    $('r-go').hidden = true;
+    $('r-hear').disabled = true;
+    $('r-next').hidden = true;
+    animate();
+  };
+
+  function onTap(ev) {
+    if (!run || run.demo || sess.input !== 'tap') return;
+    const ctx = run.ctx;
+    const ts = ev.timeStamp && ev.timeStamp > 0 ? ev.timeStamp : performance.now();
+    run.taps.push(ctx.currentTime - (performance.now() - ts) / 1000);
+    const pad = $('r-tap');
+    pad.classList.add('hit');
+    setTimeout(() => pad.classList.remove('hit'), 90);
+  }
+  $('r-tap').addEventListener('pointerdown', (e) => { e.preventDefault(); onTap(e); });
+  document.addEventListener('keydown', (e) => {
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+    if ($('screen-rplay').hidden) return;
+    if (e.code === 'Space' || e.key === 'j' || e.key === 'f') {
+      e.preventDefault();
+      if (!run && !$('r-go').hidden && e.code === 'Space') return $('r-go').click();
+      onTap(e);
+    }
+  });
+
+  function animate() {
+    cancelAnimationFrame(rafId);
+    const step = () => {
+      if (!run) return;
+      const { p, ctx } = run;
+      const now = ctx.currentTime;
+      const beatIdx = Math.floor((now - p.t0) / p.spb);
+      const beats = $('r-beats').children;
+      for (let i = 0; i < beats.length; i++) beats[i].classList.remove('on');
+      if (now >= p.t0 && now < p.end) beats[((beatIdx % p.beatsPerBar) + p.beatsPerBar) % p.beatsPerBar]?.classList.add('on');
+      if (now < p.start) {
+        if (now >= p.t0) msg(String((beatIdx % p.beatsPerBar) + 1), 'count');
+      } else if (now < p.end) {
+        if (!run.goShown) { run.goShown = true; msg(run.demo ? 'Listen…' : sess.input === 'tap' ? 'Tap!' : 'Play!', 'count'); }
+        placePlayhead((now - p.start) / p.spt);
+      }
+      if (sess.input === 'mic' && detector) {
+        $('r-level').style.width = `${Math.min(100, 100 * Math.sqrt(detector.level / 0.3))}%`;
+      }
+      if (now >= p.end + (run.window || 0.1) * 2 + 0.05) return finishRun();
+      rafId = requestAnimationFrame(step);
+    };
+    rafId = requestAnimationFrame(step);
+  }
+
+  function placePlayhead(tick) {
+    const m = METERS[sess.meter];
+    const mi = Math.min(sess.exercise.length - 1, Math.floor(tick / m.measureTicks));
+    sess.layout.forEach((_, i) => $(`ph-${i}`)?.classList.toggle('on', i === mi));
+    const meas = sess.exercise[mi], lay = sess.layout[mi];
+    let pos = 0, x = lay.xs[0];
+    const within = tick - mi * m.measureTicks;
+    for (let i = 0; i < meas.length; i++) {
+      const a = pos, b = pos + meas[i].ticks;
+      if (within >= a && within < b) {
+        const xa = lay.xs[i], xb = i + 1 < meas.length ? lay.xs[i + 1] : lay.width - 20;
+        x = xa + (xb - xa) * ((within - a) / (b - a));
+        break;
+      }
+      pos = b;
+    }
+    const ph = $(`ph-${mi}`);
+    if (ph) ph.style.left = `${(100 * x / lay.width).toFixed(2)}%`;
+  }
+
+  function stopRun() {
+    cancelAnimationFrame(rafId);
+    run = null;
+    document.querySelectorAll('.playhead').forEach(p => p.classList.remove('on'));
+    document.querySelectorAll('#r-beats i').forEach(b => b.classList.remove('on'));
+  }
+
+  function finishRun() {
+    const r = run;
+    stopRun();
+    if (r.demo) { msg('Now press Start and perform it.'); return; }
+    let performed;
+    if (sess.input === 'tap') performed = r.taps.map(t => t - (R.tapOffset || 0));
+    else performed = detector.take().map(t => t - (R.micOffset || 0));
+    performed = performed.filter(t => t > r.p.start - 0.5);
+    const res = scoreAttempt(r.expected, performed, r.window);
+    sess.attempts++;
+    drawExercise(res);
+    drawTimeline(r, res, performed);
+    $('r-hear').disabled = false;
+    if (sess.attempts === 1) {
+      sess.results.push({ score: res.score, perfect: res.perfect, meanErr: res.meanErr });
+      if (res.perfect) { sess.streak++; sess.bestStreak = Math.max(sess.bestStreak, sess.streak); } else sess.streak = 0;
+      updateStats();
+    }
+    const parts = [`${res.good} of ${r.expected.length} on time`];
+    if (res.close) parts.push(`${res.close} slightly ${res.notes.filter(n => n.grade === 'early').length >= res.notes.filter(n => n.grade === 'late').length ? 'early' : 'late'}`);
+    if (res.missed) parts.push(`${res.missed} missed`);
+    if (res.extras.length) parts.push(`${res.extras.length} extra ${sess.input === 'tap' ? 'tap' : 'note'}${res.extras.length > 1 ? 's' : ''}`);
+    if (res.perfect) {
+      msg('Perfect!', 'ok');
+      toast(sess.streak >= 3 && sess.attempts === 1 ? `${sess.streak} perfect in a row!` : 'Perfect!', 'ok');
+      setTimeout(() => { if (sess && !run && !$('screen-rplay').hidden) advance(); }, 1600);
+    } else {
+      const tendency = Math.abs(res.meanErr) > 0.025 ? (res.meanErr < 0 ? ' You\u2019re rushing a little.' : ' You\u2019re dragging a little.') : '';
+      msg(parts.join(' · ') + '.' + tendency, res.score >= 70 ? 'warn' : 'bad');
+      $('r-go').hidden = false;
+      $('r-go').textContent = 'Try again';
+      $('r-next').hidden = false;
+    }
+  }
+
+  function drawTimeline(r, res, performed) {
+    const { p } = r;
+    const W = 720, H = 64, lat = outputLatency(r.ctx);
+    const x = (t) => 20 + (W - 40) * ((t - p.start - lat) / (p.end - p.start));
+    const parts = [`<rect x="20" y="31" width="${W - 40}" height="2" class="exp"/>`];
+    const beats = p.totalTicks / METERS[sess.meter].beatTicks;
+    for (let b = 0; b <= beats; b++) parts.push(`<rect x="${x(p.start + lat + b * p.spb) - 0.5}" y="22" width="1" height="20" class="exp" opacity=".4"/>`);
+    res.notes.forEach(n => {
+      parts.push(`<rect x="${x(n.t) - 1.5}" y="14" width="3" height="16" class="exp"/>`);
+      if (n.err != null) parts.push(`<circle cx="${x(n.t + n.err)}" cy="44" r="6" class="${n.grade === 'good' ? 'hit' : 'off'}"/>`);
+    });
+    res.extras.forEach(t => parts.push(`<circle cx="${x(t)}" cy="44" r="6" class="extra"/>`));
+    parts.push(`<text x="20" y="62" class="lbl">Lines: where notes should start · dots: when you ${sess.input === 'tap' ? 'tapped' : 'played'} (green on time, amber close, red extra)</text>`);
+    $('r-timeline').innerHTML = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Timing chart">${parts.join('')}</svg>`;
+    $('r-timeline').hidden = false;
+  }
+
+  function advance() {
+    sess.i++;
+    if (sess.i >= sess.rounds) return finishSession();
+    newRhythm();
+  }
+  $('r-next').onclick = () => { if (!run) advance(); };
+
+  // ------------------------------------------------------------ results
+  function finishSession() {
+    stopRun();
+    keepAwake(false);
+    stopMic();
+    const s = sess;
+    const n = s.results.length;
+    const avg = n ? Math.round(s.results.reduce((a, r) => a + r.score, 0) / n) : 0;
+    const perfect = s.results.filter(r => r.perfect).length;
+    const errs = s.results.map(r => r.meanErr);
+    const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
+    recordSession({ kind: 'rhythm', date: new Date().toISOString(), level: s.level, meter: s.meter, tempo: s.tempo,
+      input: s.input, rounds: n, average: avg, perfect, meanErrMs: Math.round(mean * 1000), cards: [] });
+    $('rr-sub').textContent = `Rhythm · Level ${s.level}: ${LEVELS[s.level - 1].name} · ${METERS[s.meter].label} · ${s.tempo} bpm`;
+    $('rr-title').textContent = avg >= 90 ? 'Rock-solid rhythm' : avg >= 75 ? 'Nice work' : avg >= 50 ? 'Getting there' : 'Keep at it';
+    $('rr-score').textContent = avg + '%';
+    $('rr-perfect').textContent = `${perfect}/${n}`;
+    $('rr-streak').textContent = String(s.bestStreak);
+    $('rr-count').textContent = String(n);
+    $('rr-tend').textContent = Math.abs(mean) < 0.015 ? 'Steady' : mean < 0 ? `Rushing ${Math.round(-mean * 1000)}ms` : `Dragging ${Math.round(mean * 1000)}ms`;
+    const canUp = avg >= 85 && s.level < LEVELS.length;
+    $('rr-up').hidden = !canUp;
+    $('rr-advice').textContent = canUp ? `Ready for level ${s.level + 1}: ${LEVELS[s.level].name}.`
+      : avg < 60 ? 'Try a slower tempo, use "Hear it" first, and keep the counting shown.' : 'Repeat this level until most rhythms are perfect, then move up or speed up the tempo.';
+    sess = null;
+    show('rresults');
+  }
+  $('rr-again').onclick = () => startSession();
+  $('rr-up').onclick = () => { R.level = Math.min(LEVELS.length, R.level + 1); save(); startSession(); };
+  $('rr-home').onclick = () => { renderSetup(); show('rhythm'); };
+  $('r-end').onclick = () => {
+    if (sess && sess.results.length) finishSession();
+    else leave();
+  };
+
+  function stopMic() {
+    detector?.stop(); detector = null;
+    engine.stop();
+    engine.paused = false;
+  }
+  function leave() {
+    stopRun(); keepAwake(false); stopMic(); sess = null;
+    renderSetup(); show('rhythm');
+  }
+
+  // ------------------------------------------------------------ sync check
+  // Tap: the student taps along with 12 clicks; the median offset is the tap delay.
+  // Microphone: the mic hears the device's own clicks, which measures speaker-to-mic delay
+  // (the same delay a student's sound has); a student can also clap along with headphones.
+  async function measureMicSync(beatsEl = null) {
+    const ctx = engine.getContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    const spb = 0.5, n = 8, t0 = ctx.currentTime + 0.3, lat = outputLatency(ctx);
+    for (let i = 0; i < n; i++) click(ctx, t0 + i * spb, i === 0, 0.9);
+    detector.take();
+    await waitBeats(ctx, t0, spb, n, beatsEl);
+    const ons = detector.take();
+    const offs = [];
+    for (let i = 1; i < n; i++) {
+      const heard = t0 + i * spb + lat;
+      const near = ons.filter(o => Math.abs(o - heard) < 0.2).sort((a, b) => Math.abs(a - heard) - Math.abs(b - heard))[0];
+      if (near != null) offs.push(near - heard);
+    }
+    if (offs.length < 4) return null;
+    offs.sort((a, b) => a - b);
+    return offs[Math.floor(offs.length / 2)];
+  }
+  function waitBeats(ctx, t0, spb, n, beatsEl) {
+    return new Promise((resolve) => {
+      const tick = () => {
+        const now = ctx.currentTime;
+        if (beatsEl) {
+          const i = Math.floor((now - t0) / spb);
+          [...beatsEl.children].forEach((b, k) => b.classList.toggle('on', k === ((i % 4) + 4) % 4 && now >= t0));
+        }
+        if (now > t0 + n * spb + 0.35) return resolve();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+
+  let syncTaps = null;
+  $('r-sync').onclick = () => {
+    $('sync-msg').textContent = '';
+    $('sync-msg').className = 'message';
+    $('sync-beats').innerHTML = '<i class="one"></i><i></i><i></i><i></i>';
+    $('sync-tap').hidden = R.input !== 'tap';
+    $('sync-text').textContent = R.input === 'tap'
+      ? 'You\u2019ll hear 12 clicks. Tap the pad (or press space) exactly with each click.'
+      : 'Stay quiet: the app plays 8 clicks and listens for them with the microphone. Turn the volume up.';
+    $('sync-dlg').showModal();
+  };
+  $('sync-close').onclick = () => { syncTaps = null; $('sync-dlg').close(); };
+  $('sync-go').onclick = async () => {
+    const ctx = engine.getContext();
+    if (ctx.state === 'suspended') await ctx.resume();
+    $('sync-go').disabled = true;
+    try {
+      if (R.input === 'mic') {
+        engine.paused = true;
+        await engine.start();
+        if (!detector || !detector.running) { detector = new OnsetDetector(engine.ctx, engine.input); detector.start(); }
+        $('sync-msg').textContent = 'Listening…';
+        const off = await measureMicSync($('sync-beats'));
+        stopMic();
+        if (off == null) { $('sync-msg').className = 'message bad'; $('sync-msg').textContent = 'The microphone didn\u2019t hear the clicks clearly. Turn the volume up and try again.'; }
+        else { R.micOffset = off; save(); $('sync-msg').className = 'message ok'; $('sync-msg').textContent = `Done. Microphone delay: ${Math.round(off * 1000)} ms.`; }
+      } else {
+        const spb = 0.6, n = 12, t0 = ctx.currentTime + 0.4, lat = outputLatency(ctx);
+        for (let i = 0; i < n; i++) click(ctx, t0 + i * spb, i % 4 === 0, 0.7);
+        syncTaps = [];
+        $('sync-msg').textContent = 'Tap with each click…';
+        await waitBeats(ctx, t0, spb, n, $('sync-beats'));
+        const offs = [];
+        for (let i = 2; i < n; i++) {
+          const heard = t0 + i * spb + lat;
+          const near = syncTaps.filter(t => Math.abs(t - heard) < 0.25).sort((a, b) => Math.abs(a - heard) - Math.abs(b - heard))[0];
+          if (near != null) offs.push(near - heard);
+        }
+        syncTaps = null;
+        if (offs.length < 6) { $('sync-msg').className = 'message bad'; $('sync-msg').textContent = 'Not enough taps lined up with the clicks. Try again.'; }
+        else {
+          offs.sort((a, b) => a - b);
+          R.tapOffset = offs[Math.floor(offs.length / 2)]; save();
+          $('sync-msg').className = 'message ok';
+          $('sync-msg').textContent = `Done. Tap delay: ${Math.round(R.tapOffset * 1000)} ms.`;
+        }
+      }
+    } finally {
+      $('sync-go').disabled = false;
+      renderSetup();
+    }
+  };
+  const syncTap = (e) => {
+    if (!syncTaps) return;
+    const ctx = engine.getContext();
+    const ts = e.timeStamp && e.timeStamp > 0 ? e.timeStamp : performance.now();
+    syncTaps.push(ctx.currentTime - (performance.now() - ts) / 1000);
+    const pad = $('sync-tap'); pad.classList.add('hit'); setTimeout(() => pad.classList.remove('hit'), 90);
+  };
+  $('sync-tap').addEventListener('pointerdown', (e) => { e.preventDefault(); syncTap(e); });
+  $('sync-dlg').addEventListener('keydown', (e) => { if (e.code === 'Space') { e.preventDefault(); if (!e.repeat) syncTap(e); } });
+
+  return {
+    renderSetup,
+    leave,
+    get active() { return !!sess; },
+    // for automated tests
+    get session() { return sess; }, get run() { return run; },
+  };
+}
+
+return { initRhythm };
+})();
+
+// ---- js/app.js
+const __m_js_app = (() => {
+// NoteCheck: student workflow (pick instrument -> set up -> flashcards -> results) and mic check.
+const { INSTRUMENTS, FAMILIES, getInstrument, clefsOf, detectionProfile } = __m_js_instruments;
+const { renderStaff, rangeExtent, CLEFS } = __m_js_staff;
+const { noteToMidi, noteName, noteKey, spellMidi, parseNoteKey, LETTERS, CONCERT_KEYS, keyName, keySignatureText, writtenKey, spellInKey, scaleSpelling } = __m_js_music;
+const { buildPool, Deck } = __m_js_deck;
+const { MicEngine, micSupport } = __m_js_pitch_engine;
+const { PitchJudge } = __m_js_pitch_judge;
+const { playPitch, playChime } = __m_js_synth;
+const { load, save, recordSession } = __m_js_storage;
+const { GAMES, LIVES, TIME_OPTIONS, pointsFor, multiplier, milestone, bestKey } = __m_js_game;
+const { initRhythm } = __m_js_rhythm_page;
+const $ = (id) => document.getElementById(id);
+const st = load();
+const engine = new MicEngine();
+const judge = new PitchJudge();
+if (st.settings.noiseFloor) judge.setNoiseFloor(st.settings.noiseFloor);
+
+let inst = getInstrument(st.setup.instrument || 'flute');
+let family = inst.family;
+let screen = 'home';
+let session = null;
+
+const LEVELS = [['beginner', 'Beginner'], ['intermediate', 'Intermediate'], ['advanced', 'Full range'], ['custom', 'Custom']];
+const STEADY = { quick: 0.6, normal: 1, careful: 1.6 };
+const INTERVALS = ['', 'minor 2nd', 'major 2nd', 'minor 3rd', 'major 3rd', 'perfect 4th', 'tritone', 'perfect 5th', 'minor 6th', 'major 6th', 'minor 7th', 'major 7th'];
+
+// ---------------------------------------------------------------- utilities
+function show(name) {
+  screen = name;
+  for (const el of document.querySelectorAll('main > .screen')) el.hidden = el.id !== 'screen-' + name;
+  const isTab = name === 'home' || name === 'rhythm';
+  $('main-tabs').hidden = !isTab;
+  if (isTab) {
+    st.tab = name; save();
+    for (const b of $('main-tabs').querySelectorAll('button')) b.setAttribute('aria-selected', String(b.dataset.tab === name));
+  }
+  $('home-btn').hidden = isTab;
+  window.scrollTo(0, 0);
+}
+
+function seg(el, options, current, onPick) {
+  el.innerHTML = options.map(([v, label]) =>
+    `<button type="button" data-v="${v}" aria-pressed="${String(v) === String(current)}">${label}</button>`).join('');
+  el.onclick = (e) => {
+    const b = e.target.closest('button[data-v]');
+    if (!b) return;
+    for (const x of el.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    onPick(b.dataset.v);
+  };
+}
+
+function transpositionText(t) {
+  if (t === 0) return 'Concert pitch: sounds as written';
+  const a = Math.abs(t), oct = Math.floor(a / 12), rem = a % 12;
+  let s = oct === 0 ? `a ${INTERVALS[rem]}` : `${oct === 1 ? 'an octave' : `${oct} octaves`}${rem ? ` and a ${INTERVALS[rem]}` : ''}`;
+  const sounds = noteName(spellMidi(60 + t), false);
+  return `Written C sounds concert ${sounds}, ${s} ${t < 0 ? 'lower' : 'higher'}`;
+}
+
+function currentRange() {
+  const ranges = inst.clefs[st.setup.clef];
+  if (st.setup.level === 'custom' && st.setup.custom) return st.setup.custom;
+  return ranges[st.setup.level === 'custom' ? 'beginner' : st.setup.level];
+}
+
+/** Written key for the current instrument, or null for no key signature. */
+function setupKey() {
+  return st.setup.key == null ? null : writtenKey(st.setup.key, inst.transpose);
+}
+
+function spellWritten(midi, key) {
+  return key == null ? spellMidi(midi) : spellInKey(midi, key);
+}
+
+function writtenSpelling(writtenMidi, ref, key = session?.keyFifths ?? setupKey()) {
+  if (ref && (writtenMidi - noteToMidi(ref)) % 12 === 0) {
+    return { ...ref, octave: ref.octave + (writtenMidi - noteToMidi(ref)) / 12 };
+  }
+  return spellWritten(writtenMidi, key);
+}
+
+function setZones() {
+  for (const id of ['tuner-zone', 'tn-zone']) $(id).style.width = `${st.settings.toleranceCents * 1.6}%`;
+}
+
+function configureJudge() {
+  setZones();
+  const p = detectionProfile(inst);
+  judge.configure({
+    a4: st.settings.a4,
+    toleranceCents: st.settings.toleranceCents,
+    clarity: p.clarity,
+    holdMs: Math.round(p.holdMs * (STEADY[st.settings.steadiness] || 1)),
+  });
+  engine.setProfile(p);
+}
+
+let wakeLock = null;
+async function keepAwake(on) {
+  try {
+    if (on && 'wakeLock' in navigator && !wakeLock) wakeLock = await navigator.wakeLock.request('screen');
+    if (!on && wakeLock) { await wakeLock.release(); wakeLock = null; }
+  } catch { wakeLock = null; }
+}
+
+// ---------------------------------------------------------------- home / setup
+function renderFamilies() {
+  $('family-chips').innerHTML = FAMILIES.map(f =>
+    `<button type="button" role="tab" data-f="${f}" aria-selected="${f === family}">${f}</button>`).join('');
+}
+$('family-chips').onclick = (e) => {
+  const b = e.target.closest('button[data-f]');
+  if (!b) return;
+  family = b.dataset.f;
+  renderFamilies();
+  renderInstruments();
+};
+
+function renderInstruments() {
+  $('inst-grid').innerHTML = INSTRUMENTS.filter(i => i.family === family).map(i =>
+    `<button type="button" data-id="${i.id}" aria-pressed="${i.id === inst.id}"><b>${i.name}</b><span>${i.transpose === 0 ? 'Concert pitch' : /^[A-G]/.test(i.key) && !i.key.startsWith('C') ? `${i.key} instrument` : i.key}</span></button>`).join('');
+}
+$('inst-grid').onclick = (e) => {
+  const b = e.target.closest('button[data-id]');
+  if (!b) return;
+  selectInstrument(b.dataset.id);
+  if (window.matchMedia('(max-width: 860px)').matches) $('setup').scrollIntoView({ behavior: 'smooth', block: 'start' });
+};
+
+function selectInstrument(id) {
+  inst = getInstrument(id);
+  st.setup.instrument = inst.id;
+  st.setup.clef = clefsOf(inst)[0];   // each instrument starts in its main clef
+  st.setup.custom = null;
+  if (st.setup.level === 'custom') st.setup.level = 'beginner';
+  save();
+  renderInstruments();
+  renderSetup();
+}
+
+function renderSetup() {
+  if (!inst.clefs[st.setup.clef]) st.setup.clef = clefsOf(inst)[0];
+  $('setup-inst-name').textContent = inst.name;
+  $('setup-inst-key').textContent = transpositionText(inst.transpose);
+
+  const clefs = clefsOf(inst);
+  $('clef-field').hidden = clefs.length < 2;
+  seg($('clef-seg'), clefs.map(c => [c, CLEFS[c].label]), st.setup.clef, (v) => {
+    st.setup.clef = v; st.setup.custom = null;
+    if (st.setup.level === 'custom') st.setup.level = 'beginner';
+    save(); renderSetup();
+  });
+  seg($('level-seg'), LEVELS, st.setup.level, (v) => {
+    st.setup.level = v;
+    if (v === 'custom' && !st.setup.custom) st.setup.custom = [...inst.clefs[st.setup.clef].beginner];
+    save(); renderSetup();
+  });
+
+  // Custom range selects: every note of the full range
+  const full = inst.clefs[st.setup.clef].advanced;
+  const opts = [];
+  for (let mm = full[0]; mm <= full[1]; mm++) opts.push(`<option value="${mm}">${noteName(spellMidi(mm))}</option>`);
+  $('custom-range').hidden = st.setup.level !== 'custom';
+  if (st.setup.level === 'custom') {
+    $('range-lo').innerHTML = opts.join('');
+    $('range-hi').innerHTML = opts.join('');
+    $('range-lo').value = st.setup.custom[0];
+    $('range-hi').value = st.setup.custom[1];
+  }
+
+  // Key signature: chosen as a concert key, shown as the player's written key
+  const wk = setupKey();
+  $('key-select').innerHTML = `<option value="none">None (accidentals only)</option>` +
+    CONCERT_KEYS.map(k => `<option value="${k}">${inst.transpose ? 'Concert ' : ''}${keyName(k)}</option>`).join('');
+  $('key-select').value = st.setup.key == null ? 'none' : String(st.setup.key);
+  $('key-text').textContent = wk == null ? 'Notes appear with sharps and flats written next to them.'
+    : `You read ${keyName(wk)} (${keySignatureText(wk)}).`;
+
+  const [lo, hi] = currentRange();
+  const pool = buildPool(lo, hi, st.setup.accidentals, wk);
+  const sp = (m) => (wk == null ? spellMidi(m) : scaleSpelling(m, wk) || spellInKey(m, wk));
+  $('range-text').textContent = `Written ${noteName(sp(lo))} to ${noteName(sp(hi))} · ${pool.length} different notes`;
+  const loN = pool[0] || sp(lo), hiN = pool[pool.length - 1] || sp(hi);
+  const ext = rangeExtent([loN, hiN], st.setup.clef);
+  $('setup-preview').innerHTML =
+    `<figure>${renderStaff({ clef: st.setup.clef, note: loN, keyFifths: wk, extent: ext, label: 'Lowest note ' + noteName(loN) })}<figcaption>Lowest · ${noteName(loN)}</figcaption></figure>` +
+    `<figure>${renderStaff({ clef: st.setup.clef, note: hiN, keyFifths: wk, extent: ext, label: 'Highest note ' + noteName(hiN) })}<figcaption>Highest · ${noteName(hiN)}</figcaption></figure>`;
+
+  seg($('acc-seg'), wk == null ? [['false', 'Naturals only'], ['true', 'Add sharps & flats']] : [['false', 'Notes in the key'], ['true', 'Add accidentals']], String(st.setup.accidentals), (v) => {
+    st.setup.accidentals = v === 'true'; save(); renderSetup();
+  });
+  seg($('game-seg'), Object.entries(GAMES).map(([k, g]) => [k, g.label]), st.setup.game, (v) => { st.setup.game = v; save(); renderSetup(); });
+  $('game-blurb').textContent = GAMES[st.setup.game].blurb;
+  $('len-field').hidden = st.setup.game === 'survival';
+  if (st.setup.game === 'timed') {
+    $('len-label').textContent = 'Time';
+    seg($('count-seg'), TIME_OPTIONS, st.setup.seconds, (v) => { st.setup.seconds = +v; save(); renderBest(); });
+  } else {
+    $('len-label').textContent = 'Cards';
+    seg($('count-seg'), [[10, '10'], [20, '20'], [30, '30'], [0, '∞']], st.setup.count, (v) => { st.setup.count = +v; save(); renderBest(); });
+  }
+  seg($('mode-seg'), [['play', 'Play it'], ['name', 'Name it']], st.setup.mode, (v) => { st.setup.mode = v; save(); renderHint(); renderBest(); });
+  renderHint();
+  renderBest();
+}
+
+function setupBestKey() {
+  return bestKey({ instrument: inst.id, ...st.setup });
+}
+
+function renderBest() {
+  const b = st.bests[setupBestKey()];
+  const el = $('home-best');
+  el.hidden = !b;
+  if (b) el.textContent = `Your best with these settings: ${b.points.toLocaleString()} points · best streak ${b.streak}`;
+}
+
+function renderHint() {
+  const sup = micSupport();
+  $('home-hint').textContent = st.setup.mode === 'name'
+    ? 'Name it: tap the note name. No instrument or microphone needed.'
+    : sup.ok ? 'Play it: the app asks to use the microphone, then listens to each note you play.'
+    : sup.message + ' You can still use Name it.';
+}
+
+function onRangeChange() {
+  let lo = +$('range-lo').value, hi = +$('range-hi').value;
+  if (lo > hi) [lo, hi] = [hi, lo];
+  st.setup.custom = [lo, hi];
+  save(); renderSetup();
+}
+$('range-lo').onchange = onRangeChange;
+$('key-select').onchange = (e) => {
+  st.setup.key = e.target.value === 'none' ? null : +e.target.value;
+  save(); renderSetup();
+};
+$('range-hi').onchange = onRangeChange;
+
+// ---------------------------------------------------------------- practice
+$('start').onclick = () => startSession();
+
+function startSession(fixedNotes = null) {
+  const [lo, hi] = currentRange();
+  const keyFifths = setupKey();
+  const pool = fixedNotes || buildPool(lo, hi, st.setup.accidentals, keyFifths);
+  if (!pool.length) return;
+  const durations = st.settings.noteStyle === 'mixed' ? ['w', 'h', 'q', '8'] : ['w'];
+  const game = fixedNotes ? 'cards' : st.setup.game;
+  const count = fixedNotes ? Math.max(pool.length * 2, 10) : game === 'cards' ? st.setup.count : 0;
+  clearInterval(clockTimer);
+  session = {
+    inst, clef: st.setup.clef, pool, durations, game, keyFifths,
+    deck: new Deck(pool, count),
+    extent: rangeExtent(pool, st.setup.clef, durations),
+    mode: st.setup.mode, cards: [], firstTry: 0, startedAt: Date.now(), card: null, locked: false,
+    points: 0, streak: 0, bestStreak: 0, lives: LIVES,
+    seconds: st.setup.seconds, clockStart: null, ended: false,
+    key: fixedNotes ? null : setupBestKey(),   // review rounds don't set personal bests
+  };
+  $('pt-inst').textContent = inst.name;
+  $('pt-clef').textContent = `${CLEFS[session.clef].label} clef${keyFifths != null ? ` · ${keyName(keyFifths)}` : ''} · ${GAMES[game].label} · ${session.mode === 'play' ? 'play the note' : 'name the note'}`;
+  $('pt-first-k').textContent = game === 'timed' ? 'Time' : game === 'survival' ? 'Lives' : 'Card';
+  $('listen-panel').hidden = session.mode !== 'play';
+  $('answer-panel').hidden = session.mode !== 'name';
+  $('hear').hidden = session.mode !== 'play';
+  show('practice');
+  if (session.mode === 'name') buildAnswerButtons();
+  nextCard();
+  if (session.mode === 'play') startMic();
+  else startClock();
+  keepAwake(true);
+}
+
+// Beat the clock: the timer starts once the microphone is ready, so a permission prompt doesn't eat time.
+let clockTimer = 0;
+function startClock() {
+  if (!session || session.game !== 'timed' || session.clockStart) return;
+  session.clockStart = performance.now();
+  clockTimer = setInterval(() => {
+    if (!session || screen !== 'practice') return clearInterval(clockTimer);
+    updateStats();
+    if (timeLeft() <= 0) { clearInterval(clockTimer); endGame("Time's up!"); }
+  }, 100);
+}
+function timeLeft() {
+  if (!session?.clockStart) return session ? session.seconds * 1000 : 0;
+  return Math.max(0, session.seconds * 1000 - (performance.now() - session.clockStart));
+}
+
+function endGame(text) {
+  if (!session || session.ended) return;
+  session.ended = true;
+  session.locked = true;
+  toast(text, session.game === 'timed' ? 'ok' : 'bad');
+  if (session.mode === 'play') setMessage(text, 'warn');
+  setTimeout(() => { if (session) finishSession(); }, 1300);
+}
+
+async function startMic() {
+  setMic('wait', 'Starting microphone…');
+  configureJudge();
+  try {
+    await engine.start();
+    judge.reset();
+    if (session) judge.setTarget(session.card?.sounding ?? null);
+    setMic('on', 'Listening');
+    startClock();
+  } catch (err) {
+    setMic('err', 'Microphone unavailable');
+    setMessage(err.message, 'bad', [['Try again', startMic], ['Use Name it instead', () => { st.setup.mode = 'name'; save(); startSession(); }]]);
+  }
+}
+
+function setMic(state, text) {
+  $('mic-dot').className = 'dot ' + (state === 'on' ? 'on' : state === 'err' ? 'err' : '');
+  $('mic-text').textContent = text;
+}
+
+function setMessage(text, tone = '', actions = null) {
+  const el = $('message');
+  el.className = 'message ' + tone;
+  el.textContent = text;
+  if (actions) {
+    const row = document.createElement('div');
+    row.className = 'row';
+    row.style.marginTop = '10px';
+    for (const [label, fn] of actions) {
+      const b = document.createElement('button');
+      b.className = 'secondary'; b.textContent = label; b.onclick = fn;
+      row.append(b);
+    }
+    el.append(row);
+  }
+}
+
+function nextCard() {
+  if (session.ended) return;
+  const note = session.deck.next();
+  if (!note) return finishSession();
+  const written = noteToMidi(note);
+  const duration = session.durations[Math.floor(Math.random() * session.durations.length)];
+  session.card = { note, written, sounding: written + session.inst.transpose, duration, attempts: 0, start: performance.now(), wrong: [] };
+  session.locked = false;
+  drawCard();
+  $('flashcard').className = 'flashcard';
+  hideToast();
+  if (session.mode === 'play') {
+    judge.setTarget(session.card.sounding);
+    setMessage('Play the note on the staff.');
+  } else {
+    resetAnswerButtons();
+    $('name-message').className = 'message';
+    $('name-message').textContent = session.keyFifths ? 'Tap the note name. Remember the key signature!' : 'Tap the note name.';
+  }
+  updateStats();
+}
+
+function drawCard(cls = '') {
+  const c = session.card;
+  $('staff-holder').innerHTML = renderStaff({
+    clef: session.clef, note: c.note, duration: c.duration, extent: session.extent, keyFifths: session.keyFifths,
+    noteClass: 'note ' + cls, label: 'Note on the staff',
+  });
+}
+
+function updateStats() {
+  const done = session.cards.length;
+  const total = session.deck.count;
+  const first = $('pt-card');
+  first.className = '';
+  if (session.game === 'timed') {
+    const left = timeLeft();
+    const sec = Math.ceil(left / 1000);
+    first.textContent = `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`;
+    if (left < 10000 && session.clockStart) first.className = 'urgent';
+    $('pt-progress').style.width = `${100 * left / (session.seconds * 1000)}%`;
+  } else if (session.game === 'survival') {
+    first.className = 'lives';
+    first.textContent = '♥'.repeat(session.lives) + '♡'.repeat(LIVES - session.lives);
+    first.setAttribute('aria-label', `${session.lives} lives left`);
+    $('pt-progress').style.width = '0%';
+  } else {
+    first.textContent = total ? `${Math.min(done + 1, total)}/${total}` : String(done + 1);
+    $('pt-progress').style.width = total ? `${100 * done / total}%` : '0%';
+  }
+  $('pt-points').textContent = session.points.toLocaleString();
+  const m = multiplier(session.streak);
+  $('pt-streak').textContent = m > 1 ? `${session.streak} ×${m}` : String(session.streak);
+  $('pt-streak').className = m > 1 ? 'hot' : '';
+  $('pt-acc').textContent = done ? Math.round(100 * session.firstTry / done) + '%' : '–';
+}
+
+function popPoints(pts, mult) {
+  const el = $('pop');
+  el.innerHTML = `+${pts}${mult > 1 ? `<span class="mult">×${mult}</span>` : ''}`;
+  el.className = 'pop';
+  void el.offsetWidth;
+  el.className = 'pop show';
+}
+
+function loseLife() {
+  if (session.game !== 'survival') return false;
+  session.lives = Math.max(0, session.lives - 1);
+  updateStats();
+  if (session.lives === 0) { endGame('Out of lives'); return true; }
+  return false;
+}
+
+let toastTimer = 0;
+function toast(text, tone) {
+  const t = $('toast');
+  t.textContent = text;
+  t.className = `toast show ${tone}`;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, 1100);
+}
+function hideToast() { $('toast').className = 'toast'; }
+
+function completeCard({ correct, skipped = false }) {
+  const c = session.card;
+  const firstTry = correct && c.attempts === 1;
+  if (firstTry) session.firstTry++;
+  session.cards.push({ note: noteKey(c.note), firstTry, attempts: c.attempts, ms: Math.round(performance.now() - c.start), skipped });
+  session.locked = true;
+  updateStats();
+}
+
+const PRAISE = ['Correct!', 'Nice!', 'Yes!', 'Got it!', 'Well played!'];
+
+function onCorrect() {
+  const c = session.card;
+  c.attempts++;
+  const firstTry = c.attempts === 1;
+  session.streak++;
+  session.bestStreak = Math.max(session.bestStreak, session.streak);
+  const pts = pointsFor({ firstTry, ms: performance.now() - c.start, streak: session.streak });
+  session.points += pts;
+  completeCard({ correct: true });
+  drawCard('ok');
+  $('flashcard').className = 'flashcard ok';
+  const name = noteName(c.note);
+  popPoints(pts, multiplier(session.streak));
+  toast(milestone(session.streak) ? `${session.streak} in a row! ×${multiplier(session.streak)} points` : PRAISE[Math.floor(Math.random() * PRAISE.length)], 'ok');
+  if (session.mode === 'play') {
+    setMessage(`Correct: ${name}.`, 'ok');
+    if (st.settings.sounds) engine.mute(playChime(engine.getContext()) + 150);
+  } else {
+    $('name-message').className = 'message ok';
+    $('name-message').textContent = `Correct: ${name}.`;
+  }
+  setTimeout(() => { if (screen === 'practice' && session) nextCard(); }, session.mode === 'play' ? 800 : 650);
+}
+
+function breakStreak() {
+  if (session.streak >= 5) toast(`Streak of ${session.streak} ended`, 'bad');
+  session.streak = 0;
+}
+
+function onWrong(text) {
+  const c = session.card;
+  c.attempts++;
+  breakStreak();
+  if (loseLife()) {
+    if (session.mode === 'play') setMessage(text, 'bad');
+    else { $('name-message').className = 'message bad'; $('name-message').textContent = text; }
+    drawCard('bad');
+    return;
+  }
+  drawCard('bad');
+  const fc = $('flashcard');
+  fc.className = 'flashcard';
+  void fc.offsetWidth;
+  fc.className = 'flashcard bad';
+  setTimeout(() => { if (session?.card === c && !session.locked) drawCard(); }, 700);
+  const hint = c.attempts >= 3 ? ` Hint: this note is ${noteName(c.note)}.` : '';
+  if (session.mode === 'play') setMessage(text + hint, 'bad');
+  else { $('name-message').className = 'message bad'; $('name-message').textContent = text + hint; }
+  updateStats();
+}
+
+$('skip').onclick = () => {
+  if (!session || session.locked) return;
+  const c = session.card;
+  if (!c.attempts) c.attempts = 1;
+  breakStreak();
+  completeCard({ correct: false, skipped: true });
+  toast(noteName(c.note), 'bad');
+  if (loseLife()) return;
+  const msg = `That note was ${noteName(c.note)}.`;
+  if (session.mode === 'play') setMessage(msg, 'warn'); else $('name-message').textContent = msg;
+  setTimeout(() => { if (screen === 'practice' && session) nextCard(); }, 1300);
+};
+
+$('hear').onclick = () => {
+  if (!session?.card) return;
+  const ctx = engine.getContext();
+  const ms = playPitch(ctx, session.card.sounding, st.settings.a4);
+  engine.mute(ms + 300);   // don't let the app hear itself
+};
+
+$('end-session').onclick = () => {
+  if (session && session.cards.length) finishSession();
+  else leavePractice('home');
+};
+
+function leavePractice(to) {
+  clearInterval(clockTimer);
+  engine.stop();
+  keepAwake(false);
+  session = null;
+  if (to === 'home') { renderSetup(); show('home'); }
+}
+
+// Mic frames
+engine.on((f) => {
+  if (screen === 'practice' && session?.mode === 'play') onPracticeFrame(f);
+  else if (screen === 'tuner') onTunerFrame(f);
+});
+
+let lastValidAt = 0, quietSince = null, quietWarnedAt = -1e9;
+function onPracticeFrame(f) {
+  if (f.muted) {             // the app is making sound itself: don't listen, but keep note state
+    $('level-fill').style.width = '0%';
+    return;
+  }
+  const { live, event } = judge.push(f);
+  // Something is sounding but stays under the loudness gate: say so instead of staying silent
+  if (!live.playing && f.rms > judge.gate * 0.55) {
+    if (quietSince == null) quietSince = f.t;
+    if (f.t - quietSince > 1200 && f.t - quietWarnedAt > 4000 && session && !session.locked) {
+      quietWarnedAt = f.t;
+      setMessage('I can barely hear you. Move the device closer or play a little louder.', 'warn');
+    }
+  } else quietSince = null;
+  $('level-fill').style.width = `${Math.min(100, 100 * Math.sqrt(f.rms / 0.3))}%`;
+  $('mic-dot').className = 'dot ' + (live.playing ? 'hot' : 'on');
+  if (live.valid) {
+    lastValidAt = f.t;
+    showHeard(live, $('heard-note'), $('heard-concert'), $('tuner-needle'), $('tuner-label'));
+  } else if (f.t - lastValidAt > 600) {
+    clearHeard($('heard-note'), $('heard-concert'), $('tuner-needle'), $('tuner-label'));
+  }
+  if (!event || !session || session.locked) return;
+  const c = session.card;
+  switch (event.type) {
+    case 'correct':
+      onCorrect();
+      break;
+    case 'wrongNote': {
+      const heard = noteName(writtenSpelling(event.nearest - session.inst.transpose, c.note));
+      onWrong(`You played ${heard}. Try again.`);
+      break;
+    }
+    case 'wrongOctave': {
+      const heard = noteName(writtenSpelling(event.nearest - session.inst.transpose, c.note));
+      onWrong(`Right note name, wrong octave: you played ${heard}. Try ${event.octaves > 0 ? 'lower' : 'higher'}.`);
+      break;
+    }
+    case 'outOfTune':
+      setMessage(`Right note, but ${Math.abs(event.cents)}¢ ${event.cents > 0 ? 'sharp. Bring the pitch down' : 'flat. Bring the pitch up'} a little.`, 'warn');
+      break;
+    case 'unclear':
+      setMessage('I can hear sound but not a clear pitch. Play one steady, full tone, a little closer to the device.', 'warn');
+      break;
+  }
+}
+
+function showHeard(live, noteEl, concertEl, needle, label) {
+  const ref = session?.card?.note;
+  // Near the target, show the target note and how far off it is (60¢ sharp, not "40¢ flat" of the next note)
+  const target = screen === 'practice' ? session?.card?.sounding : null;
+  const near = target != null && Math.abs(live.midiFloat - target) < 0.75;
+  const nearest = near ? target : live.nearest;
+  const cents = near ? Math.round((live.midiFloat - target) * 100) : live.cents;
+  const written = writtenSpelling(nearest - inst.transpose, ref, session?.keyFifths ?? setupKey());
+  noteEl.textContent = noteName(written);
+  if (concertEl) {
+    concertEl.textContent = inst.transpose !== 0 && st.settings.showConcert ? `concert ${noteName(spellMidi(nearest))}` : '\u00a0';
+  }
+  const inTune = Math.abs(cents) <= Math.min(st.settings.toleranceCents, 15);
+  needle.style.left = `${Math.max(2, Math.min(98, 50 + cents * 0.8))}%`;
+  needle.className = 'tuner-needle show ' + (Math.abs(cents) <= st.settings.toleranceCents ? 'ok' : 'warn');
+  label.textContent = inTune ? 'In tune' : `${Math.abs(cents)}¢ ${cents > 0 ? 'sharp' : 'flat'}`;
+}
+
+function clearHeard(noteEl, concertEl, needle, label) {
+  noteEl.textContent = '–';
+  if (concertEl) concertEl.textContent = '\u00a0';
+  needle.className = 'tuner-needle';
+  label.textContent = '\u00a0';
+}
+
+// ---------------------------------------------------------------- name-it mode
+let pickedAcc = 0;
+function buildAnswerButtons() {
+  $('letters').innerHTML = LETTERS.map((l, i) => `<button type="button" data-l="${i}">${l}</button>`).join('');
+  const withAcc = session.pool.some(n => n.acc !== 0);
+  $('accs').hidden = !withAcc;
+  $('accs').innerHTML = [[-1, '♭'], [0, '♮'], [1, '♯']].map(([a, s]) =>
+    `<button type="button" data-a="${a}" aria-pressed="${a === 0}" aria-label="${['flat', 'natural', 'sharp'][a + 1]}">${s}</button>`).join('');
+}
+function resetAnswerButtons() {
+  pickedAcc = 0;
+  for (const b of $('letters').querySelectorAll('button')) b.className = '';
+  for (const b of $('accs').querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.a === 0));
+}
+$('accs').onclick = (e) => {
+  const b = e.target.closest('button[data-a]');
+  if (!b) return;
+  pickedAcc = +b.dataset.a;
+  for (const x of $('accs').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+};
+$('letters').onclick = (e) => {
+  const b = e.target.closest('button[data-l]');
+  if (!b || !session || session.locked) return;
+  const c = session.card;
+  if (+b.dataset.l === c.note.letter && pickedAcc === c.note.acc) {
+    b.className = 'ok';
+    onCorrect();
+  } else {
+    b.className = 'bad';
+    const guess = LETTERS[+b.dataset.l] + ({ '-1': '♭', '0': '', '1': '♯' })[pickedAcc];
+    onWrong(+b.dataset.l === c.note.letter ? `${guess}: right letter, check the accidental.` : `Not ${guess}. Try again.`);
+  }
+};
+document.addEventListener('keydown', (e) => {
+  if (screen !== 'practice' || session?.mode !== 'name' || e.metaKey || e.ctrlKey) return;
+  const i = LETTERS.indexOf(e.key.toUpperCase());
+  if (i >= 0) $('letters').children[i]?.click();
+});
+
+// ---------------------------------------------------------------- results
+function finishSession() {
+  const s = session;
+  clearInterval(clockTimer);
+  engine.stop();
+  keepAwake(false);
+  if (!s) return;
+  const total = s.cards.length;
+  recordSession({
+    date: new Date().toISOString(), instrument: s.inst.id, clef: s.clef, mode: s.mode,
+    total, firstTry: s.firstTry, cards: s.cards, durationMs: Date.now() - s.startedAt,
+    game: s.game, points: s.points, bestStreak: s.bestStreak,
+  });
+  // Personal best
+  const prev = s.key ? st.bests[s.key] : null;
+  const isBest = !!s.key && s.points > 0 && (!prev || s.points > prev.points);
+  if (isBest) {
+    st.bests[s.key] = { points: s.points, streak: s.bestStreak, correct: s.firstTry, date: new Date().toISOString() };
+    save();
+    if (st.settings.sounds) playChime(engine.getContext());
+  }
+  const banner = $('res-best');
+  banner.hidden = !s.key || !s.points;
+  banner.className = 'best-banner' + (isBest ? ' new' : '');
+  banner.textContent = isBest
+    ? (prev ? `New personal best! Previous best: ${prev.points.toLocaleString()}` : 'First score with these settings. Now beat it!')
+    : prev ? `Personal best: ${prev.points.toLocaleString()} points. ${(prev.points - s.points).toLocaleString()} to go.` : '';
+  $('res-points').textContent = s.points.toLocaleString();
+  $('res-streak').textContent = String(s.bestStreak);
+  const len = s.game === 'timed' ? ` (${TIME_OPTIONS.find(o => o[0] === s.seconds)?.[1] || s.seconds + ' sec'})` : '';
+  $('res-inst').textContent = `${s.inst.name} · ${CLEFS[s.clef].label} clef · ${GAMES[s.game].label}${len} · ${s.mode === 'play' ? 'Play it' : 'Name it'}`;
+  const pct = total ? Math.round(100 * s.firstTry / total) : 0;
+  const played = s.cards.filter(c => !c.skipped).length;
+  $('res-title').textContent = s.game === 'survival' ? `${played} note${played === 1 ? '' : 's'} before three strikes`
+    : s.game === 'timed' ? `${played} note${played === 1 ? '' : 's'} in ${TIME_OPTIONS.find(o => o[0] === s.seconds)?.[1] || s.seconds + ' sec'}`
+    : pct >= 90 ? 'Excellent reading' : pct >= 70 ? 'Nice work' : pct >= 40 ? 'Good practice' : 'Keep at it';
+  $('res-score').textContent = `${s.firstTry}/${total}`;
+  $('res-acc').textContent = pct + '%';
+  const solved = s.cards.filter(c => !c.skipped);
+  const avg = solved.length ? solved.reduce((a, c) => a + c.ms, 0) / solved.length / 1000 : 0;
+  $('res-time').textContent = avg ? avg.toFixed(1) + 's' : '–';
+
+  const missedKeys = [...new Set(s.cards.filter(c => !c.firstTry).map(c => c.note))];
+  const missed = missedKeys.map(parseNoteKey);
+  $('res-missed-h').hidden = !missed.length;
+  $('res-missed-btn').hidden = !missed.length;
+  const ext = missed.length ? rangeExtent(missed, s.clef) : null;
+  $('res-missed').innerHTML = missed.length
+    ? missed.map(n => `<figure>${renderStaff({ clef: s.clef, note: n, keyFifths: s.keyFifths, extent: ext, label: noteName(n) })}<figcaption>${noteName(n)}</figcaption></figure>`).join('')
+    : '<p class="muted">Every note right on the first try.</p>';
+  $('res-missed-btn').onclick = () => startSession(missed);
+  session = null;
+  show('results');
+}
+$('res-again').onclick = () => startSession();
+$('res-home').onclick = () => { renderSetup(); show('home'); };
+
+// ---------------------------------------------------------------- mic check / tuner
+$('open-tuner').onclick = () => {
+  if (screen === 'practice') leavePractice();
+  if (screen === 'rplay') rhythm.leave();
+  $('tn-inst').textContent = inst.name;
+  $('tn-a4').textContent = `A4 = ${st.settings.a4} Hz`;
+  $('tn-start').hidden = false;
+  $('tn-message').textContent = micSupport().ok ? '' : micSupport().message;
+  $('tn-message').className = 'message';
+  clearHeard($('tn-note'), null, $('tn-needle'), $('tn-label'));
+  $('tn-detail').textContent = '\u00a0';
+  drawTunerStaff(null);
+  renderNoiseText();
+  show('tuner');
+};
+
+function drawTunerStaff(note) {
+  const clef = inst.clefs[st.setup.clef] ? st.setup.clef : clefsOf(inst)[0];
+  const r = inst.clefs[clef].advanced;
+  const key = setupKey();
+  const ext = rangeExtent([spellMidi(r[0]), spellMidi(r[1])], clef);
+  ext[0] = Math.max(ext[0], -8); ext[1] = Math.min(ext[1], 16);
+  $('tn-staff').innerHTML = renderStaff({ clef, note, keyFifths: key, extent: ext, label: note ? noteName(note) : 'Empty staff' });
+}
+
+$('tn-start').onclick = async () => {
+  configureJudge();
+  judge.setTarget(null);
+  try {
+    await engine.start();
+    judge.reset();
+    $('tn-start').hidden = true;
+    $('tn-message').className = 'message';
+    $('tn-message').textContent = 'Listening. Play a long, steady note.';
+  } catch (err) {
+    $('tn-message').className = 'message bad';
+    $('tn-message').textContent = err.message;
+  }
+};
+
+let tunerLastNote = null, tunerLastValid = 0;
+function onTunerFrame(f) {
+  if (f.muted) return;
+  const { live } = judge.push(f);
+  const p = detectionProfile(inst);
+  const lv = (x) => `${Math.min(100, 100 * Math.sqrt(x / 0.3))}%`;
+  $('tn-level').style.width = lv(f.rms);
+  $('tn-gate').style.left = lv(judge.gate);
+  $('tn-clarity').style.width = `${Math.round(100 * Math.max(0, f.clarity))}%`;
+  $('tn-clarity-min').style.left = `${100 * p.clarity}%`;
+  if (live.valid) {
+    tunerLastValid = f.t;
+    showHeard(live, $('tn-note'), null, $('tn-needle'), $('tn-label'));
+    const written = spellWritten(live.nearest - inst.transpose, setupKey());
+    const conc = inst.transpose !== 0 ? `concert ${noteName(spellMidi(live.nearest))} · ` : '';
+    $('tn-detail').textContent = `${conc}${f.freq.toFixed(1)} Hz · clarity ${f.clarity.toFixed(2)}`;
+    const key = noteKey(written);
+    if (key !== tunerLastNote) { tunerLastNote = key; drawTunerStaff(written); }
+  } else if (f.t - tunerLastValid > 800) {
+    clearHeard($('tn-note'), null, $('tn-needle'), $('tn-label'));
+    $('tn-detail').textContent = live.playing
+      ? `Sound detected, but no clear pitch (clarity ${Math.max(0, f.clarity).toFixed(2)}, needs ${p.clarity.toFixed(2)})`
+      : f.rms > judge.gate * 0.55 ? 'Almost loud enough. Move closer or play a little louder.' : '\u00a0';
+    if (tunerLastNote) { tunerLastNote = null; drawTunerStaff(null); }
+  }
+}
+
+$('tn-noise').onclick = async () => {
+  if (!engine.running) await $('tn-start').onclick();
+  if (!engine.running) return;
+  const vals = [];
+  $('tn-noise-text').textContent = 'Stay quiet for 2 seconds…';
+  const off = engine.on((f) => vals.push(f.rms));
+  setTimeout(() => {
+    off();
+    vals.sort((a, b) => a - b);
+    const floor = vals[Math.floor(vals.length * 0.6)] || 0.002;
+    judge.setNoiseFloor(floor);
+    st.settings.noiseFloor = judge.noiseFloor;
+    save();
+    renderNoiseText();
+  }, 2000);
+};
+function renderNoiseText() {
+  const n = st.settings.noiseFloor;
+  $('tn-noise-text').textContent = n == null ? 'Not measured yet. The app also adjusts to the room automatically.'
+    : `Room noise: ${n < 0.004 ? 'quiet' : n < 0.012 ? 'moderate' : 'loud'} (${(20 * Math.log10(n)).toFixed(0)} dBFS). Notes must be louder than this to count.`;
+}
+
+$('tn-play-a').onclick = () => {
+  const ms = playPitch(engine.getContext(), 69, st.settings.a4, 2);
+  engine.mute(ms + 300);
+};
+
+// ---------------------------------------------------------------- settings
+function renderSettings() {
+  $('set-a4').textContent = `${st.settings.a4} Hz`;
+  seg($('set-tol'), [[15, '±15¢ strict'], [25, '±25¢'], [40, '±40¢'], [50, '±50¢ relaxed']], st.settings.toleranceCents, (v) => { st.settings.toleranceCents = +v; save(); configureJudge(); });
+  seg($('set-steady'), [['quick', 'Short'], ['normal', 'Normal'], ['careful', 'Long']], st.settings.steadiness, (v) => { st.settings.steadiness = v; save(); configureJudge(); });
+  seg($('set-style'), [['whole', 'Whole notes'], ['mixed', 'Mixed values']], st.settings.noteStyle, (v) => { st.settings.noteStyle = v; save(); });
+  $('set-sounds').checked = st.settings.sounds;
+  $('set-concert').checked = st.settings.showConcert;
+}
+$('open-settings').onclick = () => { renderSettings(); $('settings').showModal(); };
+$('settings').querySelector('.stepper').onclick = (e) => {
+  const b = e.target.closest('button[data-step]');
+  if (!b) return;
+  st.settings.a4 = Math.max(415, Math.min(466, st.settings.a4 + +b.dataset.step));
+  $('set-a4').textContent = `${st.settings.a4} Hz`;
+  $('tn-a4').textContent = `A4 = ${st.settings.a4} Hz`;
+  save(); configureJudge();
+};
+$('set-sounds').onchange = (e) => { st.settings.sounds = e.target.checked; save(); };
+$('set-concert').onchange = (e) => { st.settings.showConcert = e.target.checked; save(); };
+
+function goHome() {
+  if (screen === 'practice') {
+    if (session?.cards.length) return finishSession();
+    leavePractice();
+  }
+  if (screen === 'rplay') return rhythm.leave();
+  if (screen === 'rresults') { rhythm.renderSetup(); return show('rhythm'); }
+  if (screen === 'tuner') engine.stop();
+  if (st.tab === 'rhythm') { rhythm.renderSetup(); return show('rhythm'); }
+  renderSetup();
+  show('home');
+}
+$('main-tabs').onclick = (e) => {
+  const b = e.target.closest('button[data-tab]');
+  if (!b) return;
+  if (b.dataset.tab === 'rhythm') { rhythm.renderSetup(); show('rhythm'); } else { renderSetup(); show('home'); }
+};
+$('go-home').onclick = goHome;
+$('home-btn').onclick = goHome;
+
+// iPadOS stops the microphone when the app goes to the background
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') return;
+  if (screen === 'practice' && session?.mode === 'play' && (!engine.running || engine.ctx?.state !== 'running')) {
+    engine.stop();
+    setMic('err', 'Microphone paused');
+    setMessage('The microphone paused while the app was in the background.', 'warn', [['Turn microphone back on', startMic]]);
+  }
+  if (session) keepAwake(true);
+});
+
+// ---------------------------------------------------------------- boot
+const rhythm = initRhythm({ $, st, save, show, engine, keepAwake, recordSession });
+setZones();
+renderFamilies();
+renderInstruments();
+renderSetup();
+if (st.tab === 'rhythm') { rhythm.renderSetup(); show('rhythm'); } else show('home');
+
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}
+
+// Exposed for automated testing only
+window.__notecheck = { get session() { return session; }, judge, engine, selectInstrument, rhythm };
+
+return {  };
+})();
+
+</script>
+</body>
+</html>
