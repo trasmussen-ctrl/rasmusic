@@ -48,6 +48,7 @@ A student sees a note on the staff and plays it on their instrument. RasMusic li
 **Tuner and metronome**
 - Tuner in written or concert pitch, with tuning notes (concert B♭, F, A, E♭)
 - Metronome from 30 to 250 BPM, with tap tempo, subdivisions, accents, and meters including 6/8 and 7/8
+- Mic check button in the top bar: a quick test that the microphone and sound are working (and wakes up a sleeping iPad)
 
 ## Instruments
 

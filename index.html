@@ -76,7 +76,7 @@ h2 { font-size: 18px; margin: 20px 0 8px; }
   #home-btn { padding: 0 10px; }
   #home-btn span { display: inline; }
 }
-@media (max-width: 380px) { #home-btn span { display: none; } }
+@media (max-width: 440px) { #home-btn span { display: none; } }
 @media (max-width: 330px) { .brand svg { display: none; } }
 @media (max-width: 560px) { .bar .with-icon span { display: none; } .bar .with-icon { padding: 0 10px; } }
 
@@ -469,6 +469,14 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .chip-btn[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
 .chip-btn:disabled { opacity: .5; }
 
+/* mic check popup (under the top bar) */
+.mic-pop { position: fixed; top: 68px; right: 12px; z-index: 40; width: min(320px, calc(100vw - 24px)); background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 30px rgba(0,0,0,.18); padding: 14px 16px; }
+.mic-pop-row { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.mic-pop-meter { height: 8px; border-radius: 4px; background: var(--line); margin: 10px 0 6px; overflow: hidden; }
+.mic-pop-meter div { height: 100%; width: 0; background: var(--ok); transition: width .08s; }
+.mic-pop p { margin: 0; }
+@media (max-width: 380px) { .bar .with-icon { padding: 0 8px; } }
+
 </style>
 </head>
 <body>
@@ -479,6 +487,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
   </button>
   <div class="bar-actions">
     <button class="ghost with-icon" id="home-btn" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 3 2.5 11.2l1.3 1.5L5 11.7V20a1 1 0 0 0 1 1h4.5v-6h3v6H18a1 1 0 0 0 1-1v-8.3l1.2 1 1.3-1.5Z"/></svg><span>Home</span></button>
+    <button class="ghost with-icon" id="mic-check" aria-label="Mic check"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12 2a3.5 3.5 0 0 0-3.5 3.5v6a3.5 3.5 0 0 0 7 0v-6A3.5 3.5 0 0 0 12 2Zm-6.5 9.5h2a4.5 4.5 0 0 0 9 0h2a6.5 6.5 0 0 1-5.5 6.4V21h3v2h-8v-2h3v-3.1a6.5 6.5 0 0 1-5.5-6.4Z"/></svg><span>Mic check</span></button>
     <button class="ghost with-icon" id="open-tuner"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M9 2h2v8.2a3 3 0 0 1 2 0V2h2v9.4A5 5 0 0 1 13 20.9V22h-2v-1.1A5 5 0 0 1 9 11.4Zm3 10a3 3 0 1 0 0 6 3 3 0 0 0 0-6Z"/></svg><span>Tuner</span></button>
     <button class="ghost with-icon" id="open-metro"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M10 2h4l5 19a1 1 0 0 1-1 1.2H6A1 1 0 0 1 5 21L10 2Zm1.5 2-1.3 5h3.6l-1.3-5Zm-1.8 7L7.3 20h9.4l-2-7.6-3 4.6-1.6-1 3.6-5.6V11Z"/></svg><span>Metronome</span></button>
     <button class="ghost icon" id="open-settings" aria-label="Settings">
@@ -486,6 +495,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
     </button>
   </div>
 </header>
+<div class="mic-pop" id="mic-pop" role="status" aria-live="polite" hidden>
+  <div class="mic-pop-row"><span class="dot" id="mic-pop-dot"></span><b id="mic-pop-title">Checking the microphone…</b></div>
+  <div class="mic-pop-meter"><div id="mic-pop-level"></div></div>
+  <p class="muted small" id="mic-pop-text">Play a note, clap or speak.</p>
+</div>
 
 <main>
   <!-- HOME (hub) -->
@@ -2017,7 +2031,7 @@ class MicEngine {
     for (const fn of this.listeners) fn(frame);
   };
 
-  stop() {
+  stop({ keepContext = false } = {}) {
     this.running = false;
     cancelAnimationFrame(this._raf);
     this.stream?.getTracks().forEach(t => t.stop());
@@ -2028,7 +2042,7 @@ class MicEngine {
     // iPhone/iPad: once the microphone is released, the old audio context can stay silent
     // (no sound out, and a new microphone stream in it records nothing). Close it, so the
     // next tap starts a fresh one.
-    if (this.ctx) { const c = this.ctx; this.ctx = null; c.close?.().catch(() => {}); }
+    if (this.ctx && !keepContext) { const c = this.ctx; this.ctx = null; c.close?.().catch(() => {}); }
   }
 
   /** Make sure sound can play (call from a tap). iOS can leave the context 'interrupted'. */
@@ -4289,14 +4303,22 @@ class Metronome {
     this.queue = [];          // scheduled pulses for the beat lights
     this.onStateChange = null;
   }
-  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = v * v; }
+  // Volume 0..1. The top of the slider is about 2.5x louder than before; a limiter keeps the
+  // loudest clicks clean instead of distorting on phone and tablet speakers.
+  static gainFor(v) { return 2.6 * v * v; }
+  setVolume(v) { this.volume = v; if (this.out) this.out.gain.value = Metronome.gainFor(v); }
   rebuild() { this.pulses = barPulses(this.meter, this.sub, this.inBeats); this.idx = 0; this.barRestart = true; }
 
   async start() {
     const ctx = this.ctx = this.getCtx();
     if (ctx.state !== 'running') await ctx.resume().catch(() => {});
-    if (!this.out || this.out.context !== ctx) { this.out = ctx.createGain(); this.out.connect(ctx.destination); }
-    this.out.gain.value = this.volume * this.volume;
+    if (!this.out || this.out.context !== ctx) {
+      this.out = ctx.createGain();
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.05;
+      this.out.connect(lim).connect(ctx.destination);
+    }
+    this.out.gain.value = Metronome.gainFor(this.volume);
     this.pulses = barPulses(this.meter, this.sub, this.inBeats);
     this.idx = 0;
     this.next = ctx.currentTime + 0.08;
@@ -6508,7 +6530,7 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.13.0';
+const VERSION = '1.14.0';
 
 return { VERSION };
 })();
@@ -7355,6 +7377,48 @@ function openTuner() {
   renderNoiseText();
   show('tuner');
 }
+// Mic check: open the microphone for a moment (from a tap, which iPhones and iPads need),
+// play a soft click, and show whether sound came in. Also wakes up a sleeping audio system.
+const MIC_SCREENS = new Set(['practice', 'tuner', 'rplay', 'splay', 'cplay']);
+let micChecking = false;
+$('mic-check').onclick = async () => {
+  if (micChecking) return;
+  micChecking = true;
+  const pop = $('mic-pop'), title = $('mic-pop-title'), text = $('mic-pop-text'), dot = $('mic-pop-dot'), level = $('mic-pop-level');
+  clearTimeout(pop._hide);
+  pop.hidden = false; dot.className = 'dot'; level.style.width = '0';
+  title.textContent = 'Checking the microphone…'; text.textContent = 'Play a note, clap or speak.';
+  const inUse = engine.running && MIC_SCREENS.has(screen);
+  try {
+    await engine.start();
+    const ctx = await engine.wake();
+    // a soft click: if the microphone hears it, sound out and sound in both work
+    const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + 0.15;
+    o.frequency.value = 1000; g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.25, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08);
+    o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.1);
+    let peak = 0;
+    const off = engine.on((f) => { peak = Math.max(peak, f.rms || 0); level.style.width = `${Math.min(100, 100 * Math.sqrt((f.rms || 0) / 0.2))}%`; });
+    await new Promise(r => setTimeout(r, 1600));
+    off();
+    if (ctx.state !== 'running') {
+      dot.className = 'dot err'; title.textContent = 'Sound is paused';
+      text.textContent = 'Tap Mic check again. If it stays paused, close the app and open it again.';
+    } else if (peak > 0.004) {
+      dot.className = 'dot on'; title.textContent = 'Microphone is working';
+      text.textContent = 'You\u2019re ready to play.';
+    } else {
+      dot.className = 'dot err'; title.textContent = 'The microphone heard nothing';
+      text.textContent = 'Check that the microphone is allowed for this site and nothing is covering it, then try again.';
+    }
+  } catch (e) {
+    dot.className = 'dot err'; title.textContent = 'Microphone unavailable'; text.textContent = e.message;
+  }
+  if (!inUse && !MIC_SCREENS.has(screen)) engine.stop({ keepContext: screen === 'metro' });   // the metronome may be playing
+  micChecking = false;
+  pop._hide = setTimeout(() => { pop.hidden = true; }, 5000);
+};
+$('mic-pop').onclick = () => { $('mic-pop').hidden = true; };
+
 $('open-tuner').onclick = openTuner;
 $('open-metro').onclick = () => {
   if (screen === 'practice') leavePractice();
