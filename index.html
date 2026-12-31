@@ -500,6 +500,15 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .history li { margin: 3px 0; line-height: 1.4; }
 .history p { margin: 0 0 6px; }
 
+/* My class (practice sent to the teacher) */
+.two-inputs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 420px) { .two-inputs { grid-template-columns: 1fr; } }
+.text { width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--bg); font-size: 16px; }
+.class-banner { display: block; width: 100%; margin: 14px 0 0; padding: 12px 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); color: var(--ink); font: inherit; font-size: 15px; text-align: left; cursor: pointer; }
+.class-banner.warn { border-color: var(--warn); background: var(--warn-soft); }
+.time-today { margin: 14px 0 0; text-align: center; font-weight: 700; color: var(--muted); }
+.time-today:empty { display: none; }
+
 </style>
 </head>
 <body>
@@ -551,6 +560,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
       <h2>Recent practice</h2>
       <ul class="recent-list" id="hub-recent"></ul>
     </div>
+    <p class="time-today" id="time-today"></p>
+    <button type="button" class="class-banner" id="class-banner" hidden></button>
     <p class="app-version"><span id="app-version"></span> · <button type="button" class="link-btn" id="open-history">What’s new</button></p>
   </section>
 
@@ -1061,6 +1072,14 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 <dialog id="settings">
   <form method="dialog" class="dlg">
     <h2>Settings</h2>
+    <div class="field class-box">
+      <label>My class</label>
+      <div class="two-inputs">
+        <div><label class="small muted" for="set-name">Your name</label><input id="set-name" class="text" autocomplete="off" maxlength="40" placeholder="First name and last initial"></div>
+        <div><label class="small muted" for="set-class">Class code</label><input id="set-class" class="text" autocomplete="off" autocapitalize="characters" maxlength="20" placeholder="From your teacher"></div>
+      </div>
+      <p class="muted small" id="set-class-status"></p>
+    </div>
     <div class="field">
       <label>Appearance</label>
       <div class="seg" id="set-theme"></div>
@@ -3129,6 +3148,8 @@ function load() {
   let saved = null;
   try { saved = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { saved = null; }
   memory = {
+    // keep every saved section (sight-reading and scales settings, class profile, outbox…)
+    ...(saved && typeof saved === 'object' ? saved : {}),
     settings: { ...DEFAULT_STATE.settings, ...(saved?.settings || {}) },
     setup: { ...DEFAULT_STATE.setup, ...(saved?.setup || {}) },
     sessions: Array.isArray(saved?.sessions) ? saved.sessions : [],
@@ -3147,6 +3168,10 @@ function save() {
   try { localStorage.setItem(KEY, JSON.stringify(memory)); } catch { /* storage full or blocked: keep working in memory */ }
 }
 
+let recordHook = null;
+/** Called with every recorded session (used to send practice to the teacher). */
+function onRecord(fn) { recordHook = fn; }
+
 function recordSession(session) {
   const st = load();
   st.sessions.push(session);
@@ -3157,9 +3182,199 @@ function recordSession(session) {
     if (c.firstTry) s.firstTry++;
   }
   save();
+  try { recordHook?.(session); } catch { /* never block saving practice */ }
 }
 
-return { load, recordSession, save };
+return { load, onRecord, recordSession, save };
+})();
+
+// ---- js/classes.js
+const __m_js_classes = (() => {
+// Classes whose students' practice is sent to the teacher's Google Sheet.
+// Students join by typing the code in Settings, or by opening the app with ?class=CODE.
+// Anyone without a code sends nothing, so the app can be shared freely.
+const CLASSES = {
+  GLAA: { name: 'GLAA Band', url: 'https://script.google.com/macros/s/AKfycbwu6usd9USMFIhLu0cJ2LtQWODZR9J43IokZFNeXIIu7zrSIL3HXxbYBuGFzOiyf-nbTw/exec' },   // url: the teacher's Apps Script web-app address
+};
+
+return { CLASSES };
+})();
+
+// ---- js/version.js
+const __m_js_version = (() => {
+// App version: shown at the bottom of the home screen. build.py copies it into sw.js.
+const VERSION = '1.20.0';
+
+return { VERSION };
+})();
+
+// ---- js/report.js
+const __m_js_report = (() => {
+// Sends a summary of each finished practice session to the class's Google Sheet
+// (an Apps Script web app the teacher owns). Sessions wait in an outbox until sent,
+// so practice done offline is delivered the next time the app is online.
+const { CLASSES } = __m_js_classes;
+const { getInstrument } = __m_js_instruments;
+const { VERSION } = __m_js_version;
+const ACTIVITY = { notes: 'Note reading', rhythm: 'Rhythm', sight: 'Sight-reading', scale: 'Scales' };
+const TYPE = { major: 'major', natural: 'natural minor', harmonic: 'harmonic minor', melodic: 'melodic minor', minor: 'minor' };
+
+function classFor(code) {
+  const c = CLASSES[String(code || '').trim().toUpperCase()];
+  return c ? { code: String(code).trim().toUpperCase(), ...c } : null;
+}
+
+/** One sheet row for a recorded session (null for nothing worth sending). */
+function rowFor(rec, gameLabel = (g) => g) {
+  const kind = rec.kind || 'notes';
+  const inst = rec.instrument ? (getInstrument(rec.instrument)?.name || rec.instrument) : '';
+  let details = '', score = '', amount = '';
+  if (kind === 'notes') {
+    if (!rec.total) return null;
+    details = `${gameLabel(rec.game || 'cards')} · ${rec.mode === 'name' ? 'name it' : 'play it'} · ${rec.clef} clef${rec.points ? ` · ${rec.points} points` : ''}`;
+    score = Math.round(100 * rec.firstTry / rec.total); amount = `${rec.total} notes`;
+  } else if (kind === 'rhythm') {
+    details = `Level ${rec.level} · ${rec.meter} · ${rec.tempo} bpm · ${rec.input === 'tap' ? 'tapped' : 'played'}`;
+    score = rec.average; amount = `${rec.rounds} rhythms`;
+  } else if (kind === 'sight') {
+    details = `Level ${rec.level} · ${rec.meter}`;
+    score = rec.overall; amount = `${rec.passages} melod${rec.passages === 1 ? 'y' : 'ies'}`;
+  } else if (kind === 'scale') {
+    details = `${TYPE[rec.type] || rec.type} ${rec.exercise === 'arpeggio' ? 'arpeggios' : 'scales'}`;
+    score = rec.overall; amount = `${rec.scales} played`;
+  } else return null;
+  const minutes = rec.durationMs ? Math.round(rec.durationMs / 6000) / 10 : '';
+  return { id: '', when: rec.date, activity: ACTIVITY[kind], instrument: inst, details, amount, score, minutes };
+}
+
+function initReport({ st, save, gameLabel }) {
+  const P = (st.profile ||= { name: '', classCode: '', device: '' });
+  if (!P.device) { P.device = Math.random().toString(36).slice(2, 8).toUpperCase(); save(); }
+  st.outbox ||= [];
+  let sending = false;
+
+  const active = () => { const c = classFor(P.classCode); return c && c.url && P.name.trim().length >= 2 ? c : null; };
+
+  function queue(rec) {
+    const c = active();
+    if (!c) return;
+    const row = rowFor(rec, gameLabel);
+    if (!row) return;
+    row.id = `${P.device}-${Date.parse(rec.date) || Date.now()}`;
+    st.outbox.push({ ...row, name: P.name.trim(), code: c.code });
+    if (st.outbox.length > 200) st.outbox.splice(0, st.outbox.length - 200);
+    save();
+    flush();
+  }
+
+  async function flush() {
+    const c = active();
+    if (!c || sending || !st.outbox.length || navigator.onLine === false) return;
+    sending = true;
+    const batch = st.outbox.slice(0, 25);
+    try {
+      // text/plain keeps this a "simple" request, which Apps Script web apps accept from any site
+      const res = await fetch(c.url, { method: 'POST', body: JSON.stringify({ code: c.code, device: P.device, version: VERSION, rows: batch }) });
+      const out = await res.json().catch(() => null);
+      if (res.ok && out && out.ok) {
+        const sent = new Set(batch.map(r => r.id));
+        st.outbox = st.outbox.filter(r => !sent.has(r.id));
+        P.lastSent = new Date().toISOString();
+        save();
+      }
+    } catch { /* offline or blocked: keep them for next time */ }
+    sending = false;
+    if (st.outbox.length && active()) setTimeout(flush, 30000);
+  }
+
+  window.addEventListener('online', flush);
+  setTimeout(flush, 3000);
+  return { queue, flush, active, profile: P, queueRow };
+
+  // a ready-made row (used for time in the app)
+  function queueRow(row) {
+    const c = active();
+    if (!c) return;
+    st.outbox.push({ ...row, name: P.name.trim(), code: c.code });
+    if (st.outbox.length > 200) st.outbox.splice(0, st.outbox.length - 200);
+    save();
+    flush();
+  }
+}
+
+// ---------------------------------------------------------------- time in the app
+// Counts active time: the app is on screen and being used (a touch or key in the last
+// 3 minutes, or the microphone or metronome running). A visit ends when the app has been
+// in the background for a minute or untouched for about 10 minutes; it is then logged as one row.
+const TICK = 15000, IDLE = 3 * 60000, END_IDLE = 7 * 60000, END_HIDDEN = 60000;
+const TOOL_NAMES = { home: 'Note reading', practice: 'Note reading', rhythm: 'Rhythm', rplay: 'Rhythm', sight: 'Sight-reading', splay: 'Sight-reading',
+  scales: 'Scales', cplay: 'Scales', tuner: 'Tuner', metro: 'Metronome' };
+
+function initTimeTracker({ st, save, report, busy, screen }) {
+  const T = (st.timeLog ||= { days: {}, visit: null });
+  let lastInput = Date.now(), hiddenAt = null;
+  const today = () => new Date().toLocaleDateString('en-CA');      // yyyy-mm-dd, local
+  for (const ev of ['pointerdown', 'keydown', 'touchstart']) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
+
+  function finish() {
+    const v = T.visit;
+    T.visit = null;
+    if (v && v.ms >= 30000) {
+      report.queueRow({ id: `${report.profile.device}-t${v.start}`, when: new Date(v.start).toISOString(), activity: 'Time in app',
+        instrument: v.inst || '', details: v.tools.length ? `Used: ${v.tools.join(', ')}` : '', amount: '', score: '', minutes: Math.round(v.ms / 6000) / 10 });
+    }
+    save();
+  }
+  function tick() {
+    const now = Date.now(), visible = document.visibilityState === 'visible';
+    if (!visible) {
+      if (hiddenAt && now - hiddenAt > END_HIDDEN && T.visit) finish();
+      return;
+    }
+    const activeNow = now - lastInput < IDLE || busy();
+    if (!activeNow) {
+      if (T.visit && now - T.visit.last > END_IDLE) {
+        // the last few minutes before going idle weren't practice: take them back off
+        const g = T.visit.grace || 0;
+        T.visit.ms = Math.max(0, T.visit.ms - g);
+        const d = today(); T.days[d] = Math.max(0, (T.days[d] || 0) - g);
+        finish();
+      }
+      return;
+    }
+    if (!T.visit) T.visit = { start: now, last: now, ms: 0, tools: [], inst: '' };
+    const dt = Math.min(now - T.visit.last, TICK * 2);
+    T.visit.ms += dt; T.visit.last = now;
+    // time counted only because of the idle allowance (no touch for 30 s, nothing playing)
+    T.visit.grace = !busy() && now - lastInput > 30000 ? (T.visit.grace || 0) + dt : 0;
+    const tool = TOOL_NAMES[screen()];
+    if (tool && !T.visit.tools.includes(tool)) T.visit.tools.push(tool);
+    T.visit.inst = st.setup.instrument ? (getInstrument(st.setup.instrument)?.name || '') : '';
+    const d = today();
+    T.days[d] = (T.days[d] || 0) + dt;
+    const keys = Object.keys(T.days).sort();
+    while (keys.length > 60) delete T.days[keys.shift()];
+    save();
+  }
+  // a visit left open when the app was closed is logged now
+  if (T.visit && Date.now() - T.visit.last > END_HIDDEN) finish();
+  if (T.visit) T.visit.last = Date.now();
+  setInterval(tick, TICK);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'hidden') { tick(); hiddenAt = Date.now(); }
+    else {
+      if (hiddenAt && Date.now() - hiddenAt > END_HIDDEN && T.visit) finish();
+      hiddenAt = null; if (T.visit) T.visit.last = Date.now(); lastInput = Date.now();
+    }
+  });
+  return { todayMinutes: () => Math.round((T.days[today()] || 0) / 60000), weekMinutes() {
+    const now = new Date(), day = (now.getDay() + 6) % 7;                // Monday = 0
+    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day).toLocaleDateString('en-CA');
+    return Math.round(Object.entries(T.days).filter(([d]) => d >= monday).reduce((a, [, ms]) => a + ms, 0) / 60000);
+  } };
+}
+
+return { classFor, initReport, initTimeTracker, rowFor };
 })();
 
 // ---- js/game.js
@@ -4082,7 +4297,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
     const perfect = s.results.filter(r => r.perfect).length;
     const errs = s.results.map(r => r.meanErr);
     const mean = errs.length ? errs.reduce((a, b) => a + b, 0) / errs.length : 0;
-    recordSession({ kind: 'rhythm', date: new Date().toISOString(), level: s.level, meter: s.meter, tempo: s.tempo,
+    recordSession({ kind: 'rhythm', date: new Date().toISOString(), durationMs: Date.now() - s.startedAt, instrument: st.setup.instrument || '', level: s.level, meter: s.meter, tempo: s.tempo,
       input: s.input, rounds: n, average: avg, perfect, meanErrMs: Math.round(mean * 1000), cards: [] });
     $('rr-sub').textContent = `Rhythm · Level ${s.level}: ${LEVELS[s.level - 1].name} · ${METERS[s.meter].label} · ${s.tempo} bpm`;
     $('rr-title').textContent = avg >= 90 ? 'Rock-solid rhythm' : avg >= 75 ? 'Nice work' : avg >= 50 ? 'Getting there' : 'Keep at it';
@@ -5984,7 +6199,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     detector?.stop(); detector = null;
     engine.stop();
     if (sess && sess.results.length) {
-      recordSession({ kind: 'sight', date: new Date().toISOString(), instrument: sess.inst.id, level: sess.level, meter: sess.meter,
+      recordSession({ kind: 'sight', date: new Date().toISOString(), durationMs: Date.now() - sess.startedAt, instrument: sess.inst.id, level: sess.level, meter: sess.meter,
         passages: sess.results.length, overall: Math.round(sess.results.reduce((a, b) => a + b, 0) / sess.results.length), cards: [] });
     }
     sess = null;
@@ -6278,7 +6493,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
   // ------------------------------------------------------------ session
   function start() {
     const inst = getInst();
-    sess = { inst, results: [], count: 0 };
+    sess = { inst, results: [], count: 0, startedAt: Date.now() };
     show('cplay');
     keepAwake(true);
     load();
@@ -6553,7 +6768,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     detector?.stop(); detector = null;
     engine.stop();
     if (sess && sess.results.length) {
-      recordSession({ kind: 'scale', date: new Date().toISOString(), instrument: sess.inst.id, type: C.kind === 'arpeggio' && minor() ? 'minor' : C.type, exercise: C.kind,
+      recordSession({ kind: 'scale', date: new Date().toISOString(), durationMs: Date.now() - sess.startedAt, instrument: sess.inst.id, type: C.kind === 'arpeggio' && minor() ? 'minor' : C.type, exercise: C.kind,
         scales: sess.results.length, overall: Math.round(sess.results.reduce((a, b) => a + b, 0) / sess.results.length), cards: [] });
     }
     sess = null;
@@ -6573,19 +6788,19 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
 return { initScales };
 })();
 
-// ---- js/version.js
-const __m_js_version = (() => {
-// App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.18.1';
-
-return { VERSION };
-})();
-
 // ---- js/changelog.js
 const __m_js_changelog = (() => {
 // Version history shown from the home screen ("What's new"). Newest first.
 // Add an entry here with every release (and bump js/version.js).
 const CHANGELOG = [
+  { v: '1.20.0', date: 'December 31, 2026', items: [
+    'Practice time: the home screen shows today\u2019s and this week\u2019s time in the app.',
+    'For students in a class, each visit\u2019s time in the app is sent to the teacher\u2019s sheet, with the tools used.',
+  ] },
+  { v: '1.19.0', date: 'December 31, 2026', items: [
+    'My class: students add their name and class code in Settings, and each practice session is sent to their teacher\u2019s Google Sheet.',
+    'Fixed: Sight-reading and Scales settings are now remembered after the app is closed.',
+  ] },
   { v: '1.18.1', date: 'December 31, 2026', items: ['Version history now shows the date of each update.'] },
   { v: '1.18.0', date: 'December 31, 2026', items: ['Version history: tap "What\u2019s new" at the bottom of the home screen to see every update.'] },
   { v: '1.17.0', date: 'December 31, 2026', items: ['Settings: new Appearance option, Automatic, Light or Dark.'] },
@@ -6652,7 +6867,8 @@ const { playPitch, playChime, startDrone } = __m_js_synth;
 const { fingeringFor, hasFingerings, canUseFourValves, renderFingering } = __m_js_fingerings;
 const { hasWoodwindFingerings, woodwindDiagram, woodwindNote } = __m_js_woodwind_view;
 const anyFingerings = (id) => hasFingerings(id) || hasWoodwindFingerings(id);
-const { load, save, recordSession } = __m_js_storage;
+const { load, save, recordSession, onRecord } = __m_js_storage;
+const { initReport, classFor, initTimeTracker } = __m_js_report;
 const { GAMES, LIVES, TIME_OPTIONS, pointsFor, multiplier, milestone, bestKey } = __m_js_game;
 const { initRhythm } = __m_js_rhythm_page;
 const { initMetronome } = __m_js_metronome;
@@ -6809,6 +7025,7 @@ function relDay(iso) {
   return diff === 0 ? 'Today' : diff === 1 ? 'Yesterday' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 function renderHub() {
+  renderClassBanner();
   $('hub-inst-name').textContent = inst.name;
   $('hub-inst-key').textContent = transpositionText(inst.transpose);
   // Card art
@@ -7659,6 +7876,7 @@ function renderNoiseText() {
 // ---------------------------------------------------------------- settings
 function renderSettings() {
   $('set-a4').textContent = `${st.settings.a4} Hz`;
+  $('set-name').value = report.profile.name; $('set-class').value = report.profile.classCode; renderClassBox();
   seg($('set-theme'), [['auto', 'Automatic'], ['light', 'Light'], ['dark', 'Dark']], st.settings.theme || 'auto', (v) => { st.settings.theme = v; save(); applyTheme(); });
   seg($('set-tol'), [[15, '±15¢ strict'], [25, '±25¢'], [40, '±40¢'], [50, '±50¢ relaxed']], st.settings.toleranceCents, (v) => { st.settings.toleranceCents = +v; save(); configureJudge(); });
   seg($('set-steady'), [['quick', 'Short'], ['normal', 'Normal'], ['careful', 'Long']], st.settings.steadiness, (v) => { st.settings.steadiness = v; save(); configureJudge(); });
@@ -7718,6 +7936,41 @@ $('open-history').onclick = () => {
     <ul>${r.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('');
   $('history').showModal();
 };
+
+// ---------------------------------------------------------------- my class (practice -> teacher's sheet)
+const report = initReport({ st, save, gameLabel: (g) => GAMES[g]?.label || g });
+onRecord((rec) => report.queue(rec));
+const timeOnTask = initTimeTracker({ st, save, report, screen: () => screen,
+  busy: () => engine.running || !!metro?.met?.running });
+{ // joining by link: ?class=CODE
+  const code = new URLSearchParams(location.search).get('class');
+  if (code && classFor(code)) {
+    report.profile.classCode = classFor(code).code; save();
+    history.replaceState(null, '', location.pathname);
+  }
+}
+function classStatus() {
+  const P = report.profile, c = classFor(P.classCode);
+  if (!P.classCode.trim()) return { text: 'No class code: your practice stays on this device only.', state: 'none' };
+  if (!c) return { text: 'That class code wasn\u2019t found. Check it with your teacher.', state: 'warn' };
+  if (!c.url) return { text: `${c.name}: not set up yet, so nothing is being sent.`, state: 'warn' };
+  if (P.name.trim().length < 2) return { text: `Type your name so ${c.name} can see your practice.`, state: 'warn' };
+  const waiting = st.outbox.length ? ` ${st.outbox.length} waiting to send.` : '';
+  return { text: `Your practice is sent to ${c.name} as \u201c${P.name.trim()}\u201d.${waiting}`, state: 'on' };
+}
+function renderClassBanner() {
+  const s = classStatus(), b = $('class-banner');
+  const mins = timeOnTask.todayMinutes(), week = timeOnTask.weekMinutes();
+  $('time-today').textContent = mins || week ? `Practice time today: ${mins} min · this week: ${week} min` : '';
+  b.hidden = s.state === 'none';
+  b.className = 'class-banner' + (s.state === 'warn' ? ' warn' : '');
+  b.textContent = s.text + (s.state === 'warn' ? ' Tap to fix.' : '');
+}
+$('class-banner').onclick = () => { renderSettings(); $('settings').showModal(); $('set-name').focus(); };
+const renderClassBox = () => { $('set-class-status').textContent = classStatus().text; renderClassBanner(); };
+$('set-name').oninput = (e) => { report.profile.name = e.target.value.replace(/\s+/g, ' ').slice(0, 40); save(); renderClassBox(); };
+$('set-class').oninput = (e) => { report.profile.classCode = e.target.value.trim().toUpperCase(); save(); renderClassBox(); };
+$('set-name').onchange = $('set-class').onchange = () => report.flush();
 
 function applyTheme() {
   const t = st.settings.theme;
