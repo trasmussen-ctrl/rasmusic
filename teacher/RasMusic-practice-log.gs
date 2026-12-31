@@ -103,7 +103,7 @@ const DECK_TITLE = 'RasMusic: Top practicers this week';
 const TARGET_DECK_ID = '13f6cZbhvJ-LEAOkis1u_9cfr1tGyNwkg2B5BsQuCg2o';
 const TARGET_SLIDE_NUMBER = 4;
 const BRAND = '#2343c4'; const ACCENT = '#6ee7b7'; const ICON_URL = 'https://raw.githubusercontent.com/trasmussen-ctrl/rasmusic/main/icon-512.png';
-const MEDALS = ['#f5c542', '#d7dde5', '#d99a5b', '#ffffff', '#ffffff'];   // gold, silver, bronze, then white
+const MEDALS = ['#9be58f', '#7ec8ff', '#d7dde5', '#f5c542', '#d99a5b'];   // green, blue, silver, gold, bronze
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('RasMusic')
