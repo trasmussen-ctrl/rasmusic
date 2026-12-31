@@ -96,6 +96,7 @@ function reply(obj) {
 const DECK_TITLE = 'RasMusic: Top practicers this week';
 const BRAND = '#2343c4';
 const MEDALS = ['#f5c542', '#d7dde5', '#d99a5b', '#ffffff', '#ffffff'];
+const LOGO_URL = 'https://trasmussen-ctrl.github.io/rasmusic/icon-512.png';   // the app's icon
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('RasMusic')
@@ -142,11 +143,12 @@ function updateLeaderboardSlide() {
   slide.getPageElements().forEach(e => e.remove());
   const W = deck.getPageWidth(), H = deck.getPageHeight();
   slide.getBackground().setSolidFill(BRAND);
+  try { slide.insertImage(LOGO_URL, 24, 16, 52, 52); } catch (e) { /* no logo if it can't be loaded */ }
 
   const tz = Session.getScriptTimeZone();
   const now = new Date();
   const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-  text(slide, 'Top practicers this week', 30, 18, W - 60, 46, 30, '#ffffff', true, 'CENTER');
+  text(slide, 'Top practicers this week', 90, 18, W - 180, 46, 30, '#ffffff', true, 'CENTER');
   text(slide, 'Time in RasMusic since Monday, ' + Utilities.formatDate(monday, tz, 'MMMM d') +
     '  ·  updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), 30, 62, W - 60, 24, 13, '#c9d3ff', false, 'CENTER');
 
