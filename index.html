@@ -3194,7 +3194,7 @@ const __m_js_classes = (() => {
 // Students join by typing the code in Settings, or by opening the app with ?class=CODE.
 // Anyone without a code sends nothing, so the app can be shared freely.
 const CLASSES = {
-  GLAA: { name: 'GLAA Band', url: 'https://script.google.com/macros/s/AKfycbwu6usd9USMFIhLu0cJ2LtQWODZR9J43IokZFNeXIIu7zrSIL3HXxbYBuGFzOiyf-nbTw/exec' },   // url: the teacher's Apps Script web-app address
+  GLAA: { name: 'GLAA Winds and Strings', url: 'https://script.google.com/macros/s/AKfycbwu6usd9USMFIhLu0cJ2LtQWODZR9J43IokZFNeXIIu7zrSIL3HXxbYBuGFzOiyf-nbTw/exec' },   // url: the teacher's Apps Script web-app address
 };
 
 return { CLASSES };
@@ -3203,7 +3203,7 @@ return { CLASSES };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.20.0';
+const VERSION = '1.20.1';
 
 return { VERSION };
 })();
@@ -6793,6 +6793,7 @@ const __m_js_changelog = (() => {
 // Version history shown from the home screen ("What's new"). Newest first.
 // Add an entry here with every release (and bump js/version.js).
 const CHANGELOG = [
+  { v: '1.20.1', date: 'December 31, 2026', items: ['The class is now called GLAA Winds and Strings.'] },
   { v: '1.20.0', date: 'December 31, 2026', items: [
     'Practice time: the home screen shows today\u2019s and this week\u2019s time in the app.',
     'For students in a class, each visit\u2019s time in the app is sent to the teacher\u2019s sheet, with the tools used.',
