@@ -4888,6 +4888,12 @@ function engravePassage(passage, opts) {
   const H0 = top + (8 - minP) * S / 2 + S * 0.5;
   const H = labels ? H0 + S * 1.6 : H0;
 
+  // How much the full lines are spread out. A shorter last line is spread by about the same
+  // amount and ends early, instead of one or two measures being pulled across the whole width.
+  const fullStretch = (g, li) => Math.max(1, (W - headerWidth(clef, fifths, li === 0) - S * 0.8) / g.reduce((a, m) => a + m.natural, 0));
+  const others = groups.slice(0, -1).map(fullStretch);
+  const cap = others.length ? Math.max(...others) : Infinity;
+
   const lines = groups.map((g, li) => {
     const parts = [];
     const notesSvg = [];
@@ -4895,7 +4901,9 @@ function engravePassage(passage, opts) {
     const isLastLine = li === groups.length - 1;
     const content = g.reduce((a, m) => a + m.natural, 0);
     const avail = W - hw - S * 0.8;
-    const stretch = Math.max(1, avail / content);
+    let stretch = Math.max(1, avail / content);
+    // last line: fill the width only if that barely changes the spacing
+    if (isLastLine && stretch > cap * 1.12) stretch = cap;
     // staff lines
     for (let i = 0; i < 5; i++) parts.push(`<rect x="0" y="${(yOf(i * 2, top) - LINE / 2).toFixed(2)}" width="${W.toFixed(1)}" height="${LINE}"/>`);
     parts.push(`<rect x="0" y="${yOf(8, top).toFixed(2)}" width="${LINE * 1.4}" height="${(S * 4).toFixed(2)}"/>`);
@@ -6530,7 +6538,7 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.14.0';
+const VERSION = '1.15.0';
 
 return { VERSION };
 })();
