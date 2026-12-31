@@ -3203,7 +3203,7 @@ return { CLASSES };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.21.0';
+const VERSION = '1.21.1';
 
 return { VERSION };
 })();
@@ -3368,9 +3368,9 @@ function initTimeTracker({ st, save, report, busy, screen }) {
     }
   });
   return { todayMinutes: () => Math.round((T.days[today()] || 0) / 60000), weekMinutes() {
-    const now = new Date(), day = (now.getDay() + 6) % 7;                // Monday = 0
-    const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - day).toLocaleDateString('en-CA');
-    return Math.round(Object.entries(T.days).filter(([d]) => d >= monday).reduce((a, [, ms]) => a + ms, 0) / 60000);
+    const now = new Date();                                              // the week starts on Sunday, like the leaderboard
+    const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()).toLocaleDateString('en-CA');
+    return Math.round(Object.entries(T.days).filter(([d]) => d >= sunday).reduce((a, [, ms]) => a + ms, 0) / 60000);
   } };
 }
 
@@ -6793,6 +6793,7 @@ const __m_js_changelog = (() => {
 // Version history shown from the home screen ("What's new"). Newest first.
 // Add an entry here with every release (and bump js/version.js).
 const CHANGELOG = [
+  { v: '1.21.1', date: 'December 31, 2026', items: ['"This week" practice time now starts on Sunday, matching the leaderboard.'] },
   { v: '1.21.0', date: 'December 31, 2026', items: ['New logo: a gold R standing on the staff, with a note and a green check, on navy. Remove and re-add RasMusic on your Home Screen to see the new icon there.'] },
   { v: '1.20.1', date: 'December 31, 2026', items: ['The class is now called GLAA Winds and Strings.'] },
   { v: '1.20.0', date: 'December 31, 2026', items: [

@@ -1,7 +1,8 @@
 /**
  * RasMusic practice log
  * Receives practice summaries from the RasMusic app and adds them to this spreadsheet.
- * A "This week" tab ranks students by time in the app since Monday.
+ * A "This week" tab ranks students by time in the app since Sunday, and slide 4 of the
+ * Winds and Strings Department Screen shows the top five.
  *
  * Setup (once):
  *   1. In this spreadsheet: Extensions > Apps Script. Delete what's there and paste this whole file.
@@ -39,15 +40,18 @@ function doPost(e) {
   }
 }
 
-// "This week" tab: total time in the app per student since Monday, highest first
+// "This week" tab: total time in the app per student since Sunday, highest first
+const WEEKLY_FORMULA = '=QUERY(' + SHEET_NAME + '!A:H, "select B, sum(H), count(B) where C = \'Time in app\' and A >= date \'"&TEXT(TODAY()-WEEKDAY(TODAY(),1)+1,"yyyy-mm-dd")&"\' group by B order by sum(H) desc label B \'Student\', sum(H) \'Minutes in the app this week\', count(B) \'Visits\'", 1)';
 function ensureWeekly() {
   const ss = SpreadsheetApp.getActiveSpreadsheet();
-  if (ss.getSheetByName('This week')) return;
-  const sh = ss.insertSheet('This week');
-  sh.getRange('A1').setFormula(
-    '=QUERY(' + SHEET_NAME + '!A:H, "select B, sum(H), count(B) where C = \'Time in app\' and A >= date \'"&TEXT(TODAY()-WEEKDAY(TODAY(),3),"yyyy-mm-dd")&"\' group by B order by sum(H) desc label B \'Student\', sum(H) \'Minutes in the app this week\', count(B) \'Visits\'", 1)');
-  sh.getRange('A1:C1').setFontWeight('bold');
-  sh.setColumnWidth(1, 180); sh.setColumnWidth(2, 220);
+  let sh = ss.getSheetByName('This week');
+  if (!sh) {
+    sh = ss.insertSheet('This week');
+    sh.getRange('A1:C1').setFontWeight('bold');
+    sh.setColumnWidth(1, 180); sh.setColumnWidth(2, 220);
+  }
+  // a tab made by an earlier version may count from Monday: keep it in step with the slide (Sunday)
+  if (sh.getRange('A1').getFormula() !== WEEKLY_FORMULA) sh.getRange('A1').setFormula(WEEKLY_FORMULA);
 }
 
 function doGet() {
@@ -93,10 +97,13 @@ function reply(obj) {
 // A Google Slides slide showing the top five students by time in the app this week.
 // Set up once from the sheet: RasMusic menu > Set up leaderboard slide. It then refreshes every 5 minutes
 // (and any time you choose RasMusic > Update leaderboard slide now).
+// Draws only on slide 4 of the "Winds and Strings Department Screen" deck. No other slide is touched,
+// but everything on slide 4 is redrawn each time, so don't put anything else on that slide.
 const DECK_TITLE = 'RasMusic: Top practicers this week';
-const BRAND = '#2343c4';
-const MEDALS = ['#f5c542', '#d7dde5', '#d99a5b', '#ffffff', '#ffffff'];
-const LOGO_URL = 'https://trasmussen-ctrl.github.io/rasmusic/icon-512.png';   // the app's icon
+const TARGET_DECK_ID = '13f6cZbhvJ-LEAOkis1u_9cfr1tGyNwkg2B5BsQuCg2o';
+const TARGET_SLIDE_NUMBER = 4;
+const BRAND = '#2343c4'; const ACCENT = '#6ee7b7'; const ICON_URL = 'https://raw.githubusercontent.com/trasmussen-ctrl/rasmusic/main/icon-512.png';
+const MEDALS = ['#f5c542', '#d7dde5', '#d99a5b', '#ffffff', '#ffffff'];   // gold, silver, bronze, then white
 
 function onOpen() {
   SpreadsheetApp.getUi().createMenu('RasMusic')
@@ -112,7 +119,7 @@ function setupLeaderboard() {
     .forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('updateLeaderboardSlide').timeBased().everyMinutes(5).create();
   updateLeaderboardSlide();
-  const url = 'https://docs.google.com/presentation/d/' + deck.getId() + '/edit';
+  const url = 'https://docs.google.com/presentation/d/' + deck.getId() + '/edit#slide=id.' + getTargetSlide(deck).getObjectId();
   SpreadsheetApp.getUi().alert('Your leaderboard slide is ready. It updates every 5 minutes.\n\n' + url +
     '\n\nTip: the link is also saved in cell E1 of the "This week" tab.');
   const week = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('This week');
@@ -120,12 +127,13 @@ function setupLeaderboard() {
 }
 
 function getDeck() {
-  const props = PropertiesService.getScriptProperties();
-  const id = props.getProperty('DECK_ID');
-  if (id) { try { return SlidesApp.openById(id); } catch (e) { /* deleted: make a new one */ } }
-  const deck = SlidesApp.create(DECK_TITLE);
-  props.setProperty('DECK_ID', deck.getId());
-  return deck;
+  return SlidesApp.openById(TARGET_DECK_ID);
+}
+
+function getTargetSlide(deck) {
+  const slide = deck.getSlides()[TARGET_SLIDE_NUMBER - 1];
+  if (!slide) throw new Error('Slide ' + TARGET_SLIDE_NUMBER + ' was not found in the deck.');
+  return slide;
 }
 
 function topFive() {
@@ -134,23 +142,25 @@ function topFive() {
   const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('This week');
   return sheet.getRange('A2:B6').getValues()
     .filter(r => r[0] !== '' && r[0] != null && String(r[0]).charAt(0) !== '#')
-    .map(r => ({ name: String(r[0]), minutes: Math.round(Number(r[1]) || 0) }));
+    .map(r => ({ name: String(r[0]), minutes: Math.round(Number(r[1]) || 0), instruments: instrumentsFor(String(r[0])) }));
 }
 
 function updateLeaderboardSlide() {
   const deck = getDeck();
-  const slide = deck.getSlides()[0] || deck.appendSlide();
+  const slide = getTargetSlide(deck);
   slide.getPageElements().forEach(e => e.remove());
   const W = deck.getPageWidth(), H = deck.getPageHeight();
   slide.getBackground().setSolidFill(BRAND);
-  try { slide.insertImage(LOGO_URL, 24, 16, 52, 52); } catch (e) { /* no logo if it can't be loaded */ }
+  try { slide.insertImage(ICON_URL, 16, 14, 46, 46); } catch (e) { Logger.log('Logo not added: ' + e); }
+  text(slide, 'RasMusic', 68, 19, 120, 36, 20, '#ffffff', true, 'START');
 
   const tz = Session.getScriptTimeZone();
   const now = new Date();
-  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
-  text(slide, 'Top practicers this week', 90, 18, W - 180, 46, 30, '#ffffff', true, 'CENTER');
-  text(slide, 'Time in RasMusic since Monday, ' + Utilities.formatDate(monday, tz, 'MMMM d') +
-    '  ·  updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), 30, 62, W - 60, 24, 13, '#c9d3ff', false, 'CENTER');
+  const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
+  // centred over the cards; kept clear of the logo and name on the left
+  text(slide, 'Top practicers this week', 200, 18, W - 400, 46, 28, '#ffffff', true, 'CENTER');
+  text(slide, 'Time in RasMusic since Sunday, ' + Utilities.formatDate(sunday, tz, 'MMMM d') +
+    ' · updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), 70, 62, W - 140, 24, 13, '#c9d3ff', false, 'CENTER');
 
   const rows = topFive();
   const top = 98, rowH = (H - top - 22) / 5, gap = 8, left = 70, width = W - 140;
@@ -165,14 +175,14 @@ function updateLeaderboardSlide() {
     badge.getBorder().setTransparent();
     styleText(badge.getText().setText(String(i + 1)), 16, BRAND, true, 'CENTER');
     badge.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-    const nameBox = text(slide, r ? r.name : '—', left + 60, y, width * 0.6, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'START');
+    const instr = r && r.instruments ? r.instruments : ''; const nameBox = text(slide, r ? r.name + (instr ? ' – ' + instr : '') : '—', left + 60, y, width * 0.68 - 60, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'START'); if (r && instr) { const full = nameBox.getText().asString(); nameBox.getText().getRange(r.name.length, full.length).getTextStyle().setFontSize(i === 0 ? 17 : 15).setBold(false).setForegroundColor('#c9d3ff'); }
     nameBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-    const minBox = text(slide, r ? r.minutes + ' min' : '', left + width * 0.6, y, width * 0.4 - 20, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'END');
+    const minBox = text(slide, r ? r.minutes + ' min' : ' ', left + width * 0.7, y, width * 0.3 - 20, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'END');
     minBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
   }
 }
 
-function text(slide, str, x, y, w, h, size, color, bold, align) {
+function instrumentsFor(name) { const tz = Session.getScriptTimeZone(); const now = new Date(); const start = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()), tz, 'yyyy-MM-dd'); const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Practice'); const found = []; if (!sheet || sheet.getLastRow() < 2) return ''; sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues().forEach(v => { const day = v[0] instanceof Date ? Utilities.formatDate(v[0], tz, 'yyyy-MM-dd') : String(v[0]).slice(0, 10); const ins = String(v[3] || '').trim(); if (String(v[1]) === name && day >= start && ins && found.indexOf(ins) < 0) found.push(ins); }); return found.length > 2 ? found.slice(0, 2).join(', ') + ' +' + (found.length - 2) : found.join(', '); } function text(slide, str, x, y, w, h, size, color, bold, align) {
   const box = slide.insertTextBox(str, x, y, w, h);
   styleText(box.getText(), size, color, bold, align);
   return box;
