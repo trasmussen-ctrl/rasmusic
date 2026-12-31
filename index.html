@@ -464,6 +464,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 
 .app-version { margin: 22px 0 6px; text-align: center; color: var(--muted); font-size: 13px; }
 
+.play-tools { display: flex; justify-content: flex-end; flex-wrap: wrap; gap: 8px; margin: -4px 0 10px; }
+.chip-btn { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 7px 14px; font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.chip-btn[aria-pressed="true"] { background: var(--brand-soft); border-color: var(--brand); color: var(--brand); }
+.chip-btn:disabled { opacity: .5; }
+
 </style>
 </head>
 <body>
@@ -613,6 +618,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
         <div class="card-actions">
           <button class="secondary" id="hear">Hear it</button>
           <button class="secondary" id="skip">Skip</button>
+          <button class="secondary" id="fing-tog" hidden aria-pressed="false">Fingerings: off</button>
         </div>
       </div>
 
@@ -797,6 +803,11 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
             </div>
             <div class="muted small" id="s-range-text"></div>
           </div>
+          <div class="field" id="s-fing-field">
+            <label>Fingerings</label>
+            <div class="seg" id="s-fing"></div>
+            <div class="muted small" id="s-fing-note"></div>
+          </div>
           <div class="field"><label for="s-key">Key</label><select id="s-key" class="select"></select><div class="muted small" id="s-key-text"></div></div>
           <div class="field"><label>Time signature</label><div class="seg" id="s-meter"></div></div>
           <div class="field two">
@@ -824,6 +835,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
         <div><span class="k">Last score</span><span id="s-last">–</span></div>
         <div><span class="k">Average</span><span id="s-avg">–</span></div>
       </div>
+    </div>
+    <div class="play-tools">
+      <button type="button" class="chip-btn" id="s-fing-tog" aria-pressed="false">Fingerings: off</button>
+      <button type="button" class="chip-btn" id="s-settings">⚙ Change settings</button>
     </div>
     <div class="rcard s-card" id="s-card">
       <div class="s-music" id="s-music"></div>
@@ -892,6 +907,10 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
         <div><span class="k">Last score</span><span id="c-last">–</span></div>
         <div><span class="k">Average</span><span id="c-avg">–</span></div>
       </div>
+    </div>
+    <div class="play-tools">
+      <button type="button" class="chip-btn" id="c-fing-tog" aria-pressed="false">Fingerings: off</button>
+      <button type="button" class="chip-btn" id="c-settings">⚙ Change settings</button>
     </div>
     <div class="rcard s-card" id="c-card">
       <div class="s-music" id="c-music"></div>
@@ -1930,8 +1949,10 @@ class MicEngine {
   async start() {
     const sup = micSupport();
     if (!sup.ok) throw Object.assign(new Error(sup.message), { code: sup.reason });
+    // a microphone the system took away (call, another app, background) can't be reused
+    if (this.stream && this.stream.getAudioTracks()[0]?.readyState !== 'live') this.stop();
     const ctx = this.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') { try { await ctx.resume(); } catch { /* try anyway */ } }
     if (!this.stream) {
       try {
         // Voice-call processing (echo cancellation, noise suppression, auto gain)
@@ -2003,6 +2024,18 @@ class MicEngine {
     this.stream = null;
     this.analyser = null;
     this.input = null;
+    this.detector = null;
+    // iPhone/iPad: once the microphone is released, the old audio context can stay silent
+    // (no sound out, and a new microphone stream in it records nothing). Close it, so the
+    // next tap starts a fresh one.
+    if (this.ctx) { const c = this.ctx; this.ctx = null; c.close?.().catch(() => {}); }
+  }
+
+  /** Make sure sound can play (call from a tap). iOS can leave the context 'interrupted'. */
+  async wake() {
+    const ctx = this.getContext();
+    if (ctx.state !== 'running') { try { await ctx.resume(); } catch { /* resumes on next tap */ } }
+    return ctx;
   }
 }
 
@@ -2181,7 +2214,7 @@ let wave = null;
 /** Play a reference pitch. Returns its length in ms. */
 function playPitch(ctx, midi, a4 = 440, seconds = 1.2) {
   if (!ctx) return 0;
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   const t0 = ctx.currentTime + 0.02;
   const osc = ctx.createOscillator();
   // A few harmonics so low notes are audible on small speakers
@@ -2224,7 +2257,7 @@ function playChime(ctx) {
 
 /** Steady reference tone until the returned stop() is called. */
 function startDrone(ctx, midi, a4 = 440) {
-  if (ctx.state === 'suspended') ctx.resume();
+  if (ctx.state !== 'running') ctx.resume().catch(() => {});
   const t0 = ctx.currentTime + 0.02;
   const osc = ctx.createOscillator();
   const real = new Float32Array([0, 0, 0, 0, 0]);
@@ -3811,7 +3844,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
   $('r-hear').onclick = async () => {
     if (!sess || run) return;
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const p = plan(ctx);
     for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i % p.beatsPerBar === 0);
     p.onsetTicks.forEach((tk, i) => {
@@ -3833,7 +3866,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
       R.micOffset = off ?? 0; save();   // if the clicks weren't heard, the delay is learned while playing
     }
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     drawExercise();
     $('r-timeline').hidden = true;
     const p = plan(ctx);
@@ -4037,7 +4070,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
   // (the same delay a student's sound has); a student can also clap along with headphones.
   async function measureMicSync(beatsEl = null) {
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const spb = 0.5, n = 8, t0 = ctx.currentTime + 0.3, lat = outputLatency(ctx);
     for (let i = 0; i < n; i++) click(ctx, t0 + i * spb, i === 0, 0.9);
     detector.take();
@@ -4082,7 +4115,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
   $('sync-close').onclick = () => { syncTaps = null; $('sync-dlg').close(); };
   $('sync-go').onclick = async () => {
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     $('sync-go').disabled = true;
     try {
       if (R.input === 'mic') {
@@ -4261,7 +4294,7 @@ class Metronome {
 
   async start() {
     const ctx = this.ctx = this.getCtx();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     if (!this.out || this.out.context !== ctx) { this.out = ctx.createGain(); this.out.connect(ctx.destination); }
     this.out.gain.value = this.volume * this.volume;
     this.pulses = barPulses(this.meter, this.sub, this.inBeats);
@@ -5371,6 +5404,147 @@ const listenOptions = (l) => (l ? { decay: l.decay, spectra: l.spectra, specLo: 
 return { listenFrame, listenOptions, startListening, stopListening };
 })();
 
+// ---- js/strings.js
+const __m_js_strings = (() => {
+// String fingerings by WRITTEN pitch (MIDI).
+//   Violin, viola: first position (high/low 2 and 3); violin E string continues into 3rd position.
+//   Cello: first position, with backward (x1) and forward (4 ext) extensions marked.
+//   Guitar, electric bass: first position fret numbers (finger = fret).
+// Double bass systems differ between methods (Simandl and others), so the double bass waits
+// for the class's own chart.
+
+const S = (names, midis) => names.map((n, i) => ({ name: n, open: midis[i] }));
+// written pitch of each open string, low to high
+const STRINGS = {
+  violin: S(['G', 'D', 'A', 'E'], [55, 62, 69, 76]),
+  viola: S(['C', 'G', 'D', 'A'], [48, 55, 62, 69]),
+  cello: S(['C', 'G', 'D', 'A'], [36, 43, 50, 57]),
+  guitar: S(['E', 'A', 'D', 'G', 'B', 'E'], [52, 57, 62, 67, 71, 76]),   // written an octave above sounding
+  bassguitar: S(['E', 'A', 'D', 'G'], [40, 45, 50, 55]),                 // written an octave above sounding
+};
+
+function hasStringFingerings(id) { return id in STRINGS; }
+
+/**
+ * @returns null if no chart, or { kind: 'string', string, finger, label, position, note?, unavailable? }
+ *   label is short text for under the staff, e.g. "A 2" or "E 3·3rd"
+ */
+function stringFingering(id, m) {
+  const strs = STRINGS[id];
+  if (!strs) return null;
+  const fretted = id === 'guitar' || id === 'bassguitar';
+  // the highest string whose open note is at or below m (lowest finger number)
+  let s = null;
+  for (const x of strs) if (x.open <= m) s = x;
+  if (!s) return { kind: 'string', unavailable: true, label: '–' };
+  const off = m - s.open;
+  const isTop = s === strs[strs.length - 1];
+  if (fretted) {
+    const reach = isTop ? 4 : strs[strs.indexOf(s) + 1].open - s.open - 1;
+    if (off > (isTop ? 4 : reach)) return { kind: 'string', unavailable: true, label: 'up', note: 'Above first position' };
+    return { kind: 'string', string: s.name, fret: off, finger: off, short: String(off), label: `${s.name} ${off}`, text: off ? `${s.name} string, fret ${off}` : `Open ${s.name} string` };
+  }
+  if (id === 'cello') {
+    const map = { 0: ['0', 'open'], 1: ['x1', 'back extension'], 2: ['1', ''], 3: ['2', ''], 4: ['3', ''], 5: ['4', ''], 6: ['4', 'extended'], 7: ['4', '4th position'] };
+    if (off > (isTop ? 6 : 6)) return { kind: 'string', unavailable: true, label: 'up', note: 'Higher position' };
+    const [f, how] = map[off];
+    return { kind: 'string', string: s.name, finger: f, short: how === 'extended' ? f + 'ext' : f, label: `${s.name} ${f}${how === 'extended' ? 'x' : ''}`, text: `${s.name} string, ${f === '0' ? 'open' : `finger ${f.replace('x', '')}`}${how && how !== 'open' ? ` (${how})` : ''}` };
+  }
+  // violin / viola: first position, half steps: 1 low1, 2 = 1, 3 low2, 4 high2, 5 = 3, 6 high3, 7 = 4
+  const first = { 0: ['0', ''], 1: ['1', 'low'], 2: ['1', ''], 3: ['2', 'low'], 4: ['2', 'high'], 5: ['3', ''], 6: ['3', 'high'], 7: ['4', ''] };
+  if (off <= 7) {
+    const [f, q] = first[off];
+    return { kind: 'string', string: s.name, finger: f, short: (q === 'low' ? 'L' : q === 'high' ? 'H' : '') + f, label: `${s.name} ${f}`, text: `${s.name} string, ${f === '0' ? 'open' : `${q ? q + ' ' : ''}${f}`}`, position: 1 };
+  }
+  if (id === 'violin' && isTop && off <= 10) {
+    // 3rd position on the E string: 1 = +5, 2 = +7 (low 2 = +6), 3 = +8/+9, 4 = +10
+    const third = { 8: ['3', 'low'], 9: ['3', 'high'], 10: ['4', ''] };
+    const [f, q] = third[off];
+    return { kind: 'string', string: s.name, finger: f, position: 3, short: (q === 'low' ? 'L' : q === 'high' ? 'H' : '') + f + '³', label: `${s.name} ${f}`, text: `${s.name} string, ${q ? q + ' ' : ''}${f} in 3rd position` };
+  }
+  return { kind: 'string', unavailable: true, label: 'up', note: 'Higher position' };
+}
+
+/**
+ * Labels for a run of notes: the finger under every note, with the string name added
+ * whenever the string changes (as in method-book fingering charts), e.g. "G0" "1" "L2" "D0".
+ */
+function stringLabels(id, midis) {
+  let last = null;
+  return midis.map((m) => {
+    const f = stringFingering(id, m);
+    if (!f || f.unavailable) { last = null; return f ? '↑' : ''; }
+    const lbl = (f.string !== last ? f.string : '') + (f.short ?? f.finger);
+    last = f.string;
+    return lbl;
+  });
+}
+
+/** Semitone offset above the open string a finger label stands for (for tests). */
+const STRING_TABLE = STRINGS;
+
+return { STRING_TABLE, hasStringFingerings, stringFingering, stringLabels };
+})();
+
+// ---- js/fing-labels.js
+const __m_js_fing_labels = (() => {
+// Fingerings shown with written music (sight-reading melodies and scales):
+// brass valves / trombone positions and string fingers as text under each note,
+// woodwind key diagrams as a row under the music (one per different note).
+const { fingeringFor, hasFingerings } = __m_js_fingerings;
+const { stringLabels, hasStringFingerings } = __m_js_strings;
+const { hasWoodwindFingerings, woodwindDiagram, woodwindNote } = __m_js_woodwind_view;
+const { noteName } = __m_js_music;
+/** 'text' (labels under notes), 'diagram' (woodwind row) or null. */
+function melodyFingeringKind(inst) {
+  if (hasWoodwindFingerings(inst.id)) return 'diagram';
+  if (hasFingerings(inst.id) || hasStringFingerings(inst.id)) return 'text';
+  return null;
+}
+
+/** Short description for a setup page. */
+function fingeringNote(inst) {
+  if (hasWoodwindFingerings(inst.id)) return `A key diagram for each different note, under the music (filled = pressed).${woodwindNote(inst.id) ? ' ' + woodwindNote(inst.id) : ''}`;
+  if (inst.id.includes('trombone')) return 'Slide positions under each note.';
+  if (hasStringFingerings(inst.id)) return 'String and finger under each note (L = low, H = high).';
+  if (hasFingerings(inst.id)) return 'Valve fingerings under each note (0 = open).';
+  if (inst.id === 'piano' || inst.id === 'keyboard') return 'Piano fingerings are shown in Scales (major scales) for now.';
+  if (inst.id === 'doublebass') return 'Double bass fingerings are coming soon.';
+  return 'Fingerings aren\u2019t available for this instrument.';
+}
+
+/** Label function k -> text for the engraver (k counts every non-rest event), or null. */
+function textLabels(inst, events, { fourValves = false } = {}) {
+  const evs = events.filter(e => !e.rest);
+  if (hasStringFingerings(inst.id)) {
+    const ls = stringLabels(inst.id, evs.map(e => e.midi));
+    return (k) => ls[k];
+  }
+  if (!hasFingerings(inst.id)) return null;
+  return (k) => {
+    const f = fingeringFor(inst.id, evs[k].midi, { fourValves });
+    if (!f || f.unavailable) return '';
+    return f.kind === 'slide' ? String(f.position) : (f.valves || '0');
+  };
+}
+
+/** Woodwind diagrams, low to high, one per different written note. */
+function woodwindStrip(inst, events, width) {
+  if (!hasWoodwindFingerings(inst.id)) return '';
+  const seen = new Map();
+  for (const e of events) if (!e.rest && !seen.has(e.midi)) seen.set(e.midi, e.note);
+  return `<div class="wwf-strip">${[...seen].sort((a, b) => a[0] - b[0]).map(([m, n]) =>
+    `<div class="cell" data-m="${m}">${woodwindDiagram(inst.id, m, { width, tip: false })}<span>${noteName(n)}</span></div>`).join('')}</div>`;
+}
+
+/** Highlight the diagram for the written note being played (null clears). */
+function markStrip(root, midi) {
+  for (const c of root.querySelectorAll('.wwf-strip .cell')) c.classList.toggle('on', +c.dataset.m === midi);
+}
+
+return { fingeringNote, markStrip, melodyFingeringKind, textLabels, woodwindStrip };
+})();
+
 // ---- js/sight/page.js
 const __m_js_sight_page = (() => {
 // Sight-reading screens: choose a level, read a freshly composed melody, play it after a
@@ -5379,6 +5553,7 @@ const { composePassage, sightRange, SIGHT_LEVELS, MIN_SIGHT_SPAN } = __m_js_sigh
 const { engravePassage } = __m_js_sight_engrave;
 const { analyzePerformance } = __m_js_sight_analyze;
 const { startListening, listenFrame, stopListening, listenOptions } = __m_js_sight_listen;
+const { melodyFingeringKind, fingeringNote, textLabels, woodwindStrip, markStrip } = __m_js_fing_labels;
 const { METERS } = __m_js_rhythm_patterns;
 const { click, outputLatency, OnsetDetector, windowFor } = __m_js_rhythm_timing;
 const { CONCERT_KEYS, keyName, keySignatureText, writtenKey, keyAccidentals, midiToFreq, noteName, spellMidi } = __m_js_music;
@@ -5416,6 +5591,10 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     $('s-clef-field').hidden = clefs.length < 2;
     seg($('s-clef'), clefs.map(c => [c, CLEFS[c].label]), clefOf(inst), (v) => { S.clef = v; save(); render(); });
     renderRange(inst);
+    const fk = melodyFingeringKind(inst);
+    seg($('s-fing'), [['false', 'Off'], ['true', 'Show fingerings']], String(!!S.fingerings && !!fk), (v) => { S.fingerings = v === 'true'; save(); });
+    $('s-fing').querySelectorAll('button[data-v="true"]').forEach(b => { b.disabled = !fk; });
+    $('s-fing-note').textContent = fingeringNote(inst);
     $('s-key').innerHTML = CONCERT_KEYS.map(k => `<option value="${k}">${inst.transpose ? 'Concert ' : ''}${keyName(k)}</option>`).join('');
     $('s-key').value = String(S.key);
     const wk = writtenKey(S.key, inst.transpose);
@@ -5506,9 +5685,14 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     const avail = Math.max(300, $('s-card').clientWidth - 30);
     const pxPer = sess.level >= 4 ? 330 : sess.level === 3 ? 270 : 230;
     const perLine = Math.max(1, Math.min(4, Math.floor(avail / pxPer)));
-    const eng = engravePassage(sess.passage, { clef: sess.clef, perLine });
+    const fk = S.fingerings ? melodyFingeringKind(sess.inst) : null;
+    const evs = sess.passage.measures.flat();
+    const labels = fk === 'text' ? textLabels(sess.inst, evs, { fourValves: st.setup.fourValves }) : null;
+    const eng = engravePassage(sess.passage, { clef: sess.clef, perLine, labels });
     sess.layout = eng.lines;
-    $('s-music').innerHTML = eng.lines.map((l, i) => `<div class="pline">${l.svg}<div class="playhead" id="sph-${i}"></div></div>`).join('');
+    $('s-music').innerHTML = eng.lines.map((l, i) => `<div class="pline">${l.svg}<div class="playhead" id="sph-${i}"></div></div>`).join('')
+      + (fk === 'diagram' ? woodwindStrip(sess.inst, evs, $('s-card').clientWidth < 500 ? 46 : 64) : '');
+    updateFingTog();
     const beats = METERS[sess.meter].measureTicks / METERS[sess.meter].beatTicks;
     $('s-beats').innerHTML = Array.from({ length: beats }, (_, i) => `<i class="${i === 0 ? 'one' : ''}"></i>`).join('');
     if (sess.result) colour(sess.result);
@@ -5570,7 +5754,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
   $('s-hear').onclick = async () => {
     if (!sess || run) return;
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const p = plan(ctx);
     for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i % p.beatsPerBar === 0);
     for (const n of p.notes) tone(ctx, n.t0 - p.lat, n.midi, n.t1 - n.t0);
@@ -5605,7 +5789,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     if (!sess || run) return;
     if (!(await ensureMic())) return;
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     sess.result = null;
     draw();
     $('s-critique').hidden = true;
@@ -5637,6 +5821,8 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
       else if (now < p.end) {
         if (!run.go) { run.go = true; msg(run.demo ? 'Listen…' : 'Play!', 'count'); }
         placePlayhead((now - p.start) / p.spt);
+        const cur = p.notes.find(n => now >= n.t0 - p.lat && now < n.t1 - p.lat);
+        if (cur) markStrip($('s-music'), cur.midi - sess.inst.transpose);
       }
       if (now >= p.end + 0.45) return finishRun();
       raf = requestAnimationFrame(step);
@@ -5674,6 +5860,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     run = null;
     document.querySelectorAll('#s-music .playhead').forEach(p => p.classList.remove('on'));
     document.querySelectorAll('#s-beats i').forEach(b => b.classList.remove('on'));
+    markStrip($('s-music'), null);
     $('s-go').disabled = false; $('s-hear').disabled = false; $('s-new').disabled = false;
   }
 
@@ -5712,6 +5899,16 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
   $('s-new').onclick = () => { if (!run) newPassage(); };
   $('s-end').onclick = () => leave();
   window.addEventListener('resize', () => { if (sess && !$('screen-splay').hidden && !run) draw(); });
+
+  // play-screen buttons: fingerings on/off, back to the settings
+  function updateFingTog() {
+    const b = $('s-fing-tog');
+    b.hidden = !melodyFingeringKind(sess.inst);
+    b.setAttribute('aria-pressed', String(!!S.fingerings));
+    b.textContent = S.fingerings ? 'Fingerings: on' : 'Fingerings: off';
+  }
+  $('s-fing-tog').onclick = () => { if (!sess || run) return; S.fingerings = !S.fingerings; save(); draw(); };
+  $('s-settings').onclick = () => { if (sess) leave(); };
 
   function leave() {
     stopRun();
@@ -5884,88 +6081,6 @@ function buildScale({ kind, type, fifths, octaves, octave }) {
 return { CIRCLE, LETTERS, MAJOR_KEYS, MINOR_KEYS, SCALE_TYPES, bestPlacement, buildScale, keyTitle, placements, writtenKey };
 })();
 
-// ---- js/strings.js
-const __m_js_strings = (() => {
-// String fingerings by WRITTEN pitch (MIDI).
-//   Violin, viola: first position (high/low 2 and 3); violin E string continues into 3rd position.
-//   Cello: first position, with backward (x1) and forward (4 ext) extensions marked.
-//   Guitar, electric bass: first position fret numbers (finger = fret).
-// Double bass systems differ between methods (Simandl and others), so the double bass waits
-// for the class's own chart.
-
-const S = (names, midis) => names.map((n, i) => ({ name: n, open: midis[i] }));
-// written pitch of each open string, low to high
-const STRINGS = {
-  violin: S(['G', 'D', 'A', 'E'], [55, 62, 69, 76]),
-  viola: S(['C', 'G', 'D', 'A'], [48, 55, 62, 69]),
-  cello: S(['C', 'G', 'D', 'A'], [36, 43, 50, 57]),
-  guitar: S(['E', 'A', 'D', 'G', 'B', 'E'], [52, 57, 62, 67, 71, 76]),   // written an octave above sounding
-  bassguitar: S(['E', 'A', 'D', 'G'], [40, 45, 50, 55]),                 // written an octave above sounding
-};
-
-function hasStringFingerings(id) { return id in STRINGS; }
-
-/**
- * @returns null if no chart, or { kind: 'string', string, finger, label, position, note?, unavailable? }
- *   label is short text for under the staff, e.g. "A 2" or "E 3·3rd"
- */
-function stringFingering(id, m) {
-  const strs = STRINGS[id];
-  if (!strs) return null;
-  const fretted = id === 'guitar' || id === 'bassguitar';
-  // the highest string whose open note is at or below m (lowest finger number)
-  let s = null;
-  for (const x of strs) if (x.open <= m) s = x;
-  if (!s) return { kind: 'string', unavailable: true, label: '–' };
-  const off = m - s.open;
-  const isTop = s === strs[strs.length - 1];
-  if (fretted) {
-    const reach = isTop ? 4 : strs[strs.indexOf(s) + 1].open - s.open - 1;
-    if (off > (isTop ? 4 : reach)) return { kind: 'string', unavailable: true, label: 'up', note: 'Above first position' };
-    return { kind: 'string', string: s.name, fret: off, finger: off, short: String(off), label: `${s.name} ${off}`, text: off ? `${s.name} string, fret ${off}` : `Open ${s.name} string` };
-  }
-  if (id === 'cello') {
-    const map = { 0: ['0', 'open'], 1: ['x1', 'back extension'], 2: ['1', ''], 3: ['2', ''], 4: ['3', ''], 5: ['4', ''], 6: ['4', 'extended'], 7: ['4', '4th position'] };
-    if (off > (isTop ? 6 : 6)) return { kind: 'string', unavailable: true, label: 'up', note: 'Higher position' };
-    const [f, how] = map[off];
-    return { kind: 'string', string: s.name, finger: f, short: how === 'extended' ? f + 'ext' : f, label: `${s.name} ${f}${how === 'extended' ? 'x' : ''}`, text: `${s.name} string, ${f === '0' ? 'open' : `finger ${f.replace('x', '')}`}${how && how !== 'open' ? ` (${how})` : ''}` };
-  }
-  // violin / viola: first position, half steps: 1 low1, 2 = 1, 3 low2, 4 high2, 5 = 3, 6 high3, 7 = 4
-  const first = { 0: ['0', ''], 1: ['1', 'low'], 2: ['1', ''], 3: ['2', 'low'], 4: ['2', 'high'], 5: ['3', ''], 6: ['3', 'high'], 7: ['4', ''] };
-  if (off <= 7) {
-    const [f, q] = first[off];
-    return { kind: 'string', string: s.name, finger: f, short: (q === 'low' ? 'L' : q === 'high' ? 'H' : '') + f, label: `${s.name} ${f}`, text: `${s.name} string, ${f === '0' ? 'open' : `${q ? q + ' ' : ''}${f}`}`, position: 1 };
-  }
-  if (id === 'violin' && isTop && off <= 10) {
-    // 3rd position on the E string: 1 = +5, 2 = +7 (low 2 = +6), 3 = +8/+9, 4 = +10
-    const third = { 8: ['3', 'low'], 9: ['3', 'high'], 10: ['4', ''] };
-    const [f, q] = third[off];
-    return { kind: 'string', string: s.name, finger: f, position: 3, short: (q === 'low' ? 'L' : q === 'high' ? 'H' : '') + f + '³', label: `${s.name} ${f}`, text: `${s.name} string, ${q ? q + ' ' : ''}${f} in 3rd position` };
-  }
-  return { kind: 'string', unavailable: true, label: 'up', note: 'Higher position' };
-}
-
-/**
- * Labels for a run of notes: the finger under every note, with the string name added
- * whenever the string changes (as in method-book fingering charts), e.g. "G0" "1" "L2" "D0".
- */
-function stringLabels(id, midis) {
-  let last = null;
-  return midis.map((m) => {
-    const f = stringFingering(id, m);
-    if (!f || f.unavailable) { last = null; return f ? '↑' : ''; }
-    const lbl = (f.string !== last ? f.string : '') + (f.short ?? f.finger);
-    last = f.string;
-    return lbl;
-  });
-}
-
-/** Semitone offset above the open string a finger label stands for (for tests). */
-const STRING_TABLE = STRINGS;
-
-return { STRING_TABLE, hasStringFingerings, stringFingering, stringLabels };
-})();
-
 // ---- js/piano.js
 const __m_js_piano = (() => {
 // Standard piano fingerings for major scales (1 = thumb … 5 = little finger).
@@ -6021,7 +6136,8 @@ const { CLEFS } = __m_js_staff;
 const { fingeringFor, hasFingerings, canUseFourValves } = __m_js_fingerings;
 const { stringLabels, hasStringFingerings } = __m_js_strings;
 const { hasPianoFingerings, pianoScaleFinger } = __m_js_piano;
-const { hasWoodwindFingerings, woodwindDiagram, woodwindNote } = __m_js_woodwind_view;
+const { hasWoodwindFingerings } = __m_js_woodwind_view;
+const { textLabels, woodwindStrip: wwStrip, markStrip: markWW, fingeringNote } = __m_js_fing_labels;
 function initScales({ $, st, save, show, engine, keepAwake, recordSession, getInst }) {
   const C = (st.scales ||= {});
   const defaults = { kind: 'scale', type: 'major', key: -2, minorKey: -2, octaves: 1, octave: null, tempo: 80, fingerings: false, clicks: false, clef: null };
@@ -6082,8 +6198,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     $('c-fing').querySelectorAll('button[data-v="true"]').forEach(b => { b.disabled = !fs; });
     $('c-valves').hidden = !(fs && C.fingerings && canUseFourValves(inst.id));
     seg($('c-valves'), [['3', '3 valves'], ['4', '4 valves']], st.setup.fourValves ? '4' : '3', (v) => { st.setup.fourValves = v === '4'; save(); });
-    $('c-fing-note').textContent = fs ? (hasPianoFingerings(inst.id) ? (C.kind === 'scale' && C.type === 'major' ? 'Finger numbers under each note: right hand in treble clef, left hand in bass clef (1 = thumb).' : 'Piano fingerings are shown for major scales so far.') : hasWoodwindFingerings(inst.id) ? `A key diagram for each note of the scale, under the music (filled = pressed).${woodwindNote(inst.id) ? ' ' + woodwindNote(inst.id) : ''}` : inst.id.includes('trombone') ? 'Slide positions under each note.' : inst.family === 'Strings' ? 'String and finger under each note (L = low, H = high).' : 'Valve fingerings under each note.')
-      : inst.family === 'Woodwinds' ? 'Woodwind fingerings are coming soon.' : inst.id === 'doublebass' ? 'Double bass fingerings are coming soon.' : 'Fingerings aren\u2019t available for this instrument.';
+    $('c-fing-note').textContent = hasPianoFingerings(inst.id) ? (C.kind === 'scale' && C.type === 'major' ? 'Finger numbers under each note: right hand in treble clef, left hand in bass clef (1 = thumb).' : 'Piano fingerings are shown for major scales so far.') : fingeringNote(inst);
     seg($('c-clicks'), [['false', 'Off'], ['true', 'On']], String(C.clicks), (v) => { C.clicks = v === 'true'; save(); });
     $('c-tempo').textContent = C.tempo;
   }
@@ -6120,6 +6235,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     $('c-go').textContent = 'Start';
     msg('Press Start when you\u2019re ready. You\u2019ll get a count-in first.');
     draw();
+    updateFingTog();
     updateStats();
   }
 
@@ -6133,15 +6249,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
       const tonic = evs[0].midi, top = Math.max(...evs.map(e => e.degree));
       return (k) => String(pianoScaleFinger(tonic, hand, evs[k].degree, top) ?? '');
     }
-    if (hasStringFingerings(inst.id)) {
-      const ls = stringLabels(inst.id, evs.map(e => e.midi));
-      return (k) => ls[k];
-    }
-    return (k) => {
-      const f = fingeringFor(inst.id, evs[k].midi, { fourValves: st.setup.fourValves });
-      if (!f || f.unavailable) return '';
-      return f.kind === 'slide' ? String(f.position) : (f.valves || '0');
-    };
+    return textLabels(inst, evs, { fourValves: st.setup.fourValves });
   }
 
   function draw() {
@@ -6156,17 +6264,19 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
 
   // Woodwinds: one key diagram per different note, low to high, under the music
   function woodwindStrip() {
-    const inst = sess.inst;
-    if (!C.fingerings || !hasWoodwindFingerings(inst.id)) return '';
-    const seen = new Map();
-    for (const e of sess.passage.measures.flat()) if (!e.rest && !seen.has(e.midi)) seen.set(e.midi, e.note);
-    const w = $('c-card').clientWidth < 500 ? 46 : 70;
-    return `<div class="wwf-strip">${[...seen].sort((a, b) => a[0] - b[0]).map(([m, n]) =>
-      `<div class="cell" data-m="${m}">${woodwindDiagram(inst.id, m, { width: w, tip: false })}<span>${noteName(n)}</span></div>`).join('')}</div>`;
+    if (!C.fingerings) return '';
+    return wwStrip(sess.inst, sess.passage.measures.flat(), $('c-card').clientWidth < 500 ? 46 : 70);
   }
-  function markStrip(midi) {
-    for (const c of document.querySelectorAll('#c-music .wwf-strip .cell')) c.classList.toggle('on', +c.dataset.m === midi);
+  const markStrip = (midi) => markWW($('c-music'), midi);
+  // play-screen buttons: fingerings on/off, back to the settings
+  function updateFingTog() {
+    const b = $('c-fing-tog');
+    b.hidden = !fingerSupport(sess.inst);
+    b.setAttribute('aria-pressed', String(!!C.fingerings));
+    b.textContent = C.fingerings ? 'Fingerings: on' : 'Fingerings: off';
   }
+  $('c-fing-tog').onclick = () => { if (run) return; C.fingerings = !C.fingerings; save(); draw(); updateFingTog(); };
+  $('c-settings').onclick = () => { if (sess) leave(); };
 
   function colour(res) {
     const root = $('c-music');
@@ -6217,7 +6327,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
   $('c-hear').onclick = async () => {
     if (!sess || run || !sess.passage) return;
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     const p = plan(ctx);
     for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i === 0);
     for (const n of p.notes) tone(ctx, n.t0 - p.lat, n.midi, n.t1 - n.t0);
@@ -6251,7 +6361,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     if (!sess || run || !sess.passage) return;
     if (!(await ensureMic())) return;
     const ctx = engine.getContext();
-    if (ctx.state === 'suspended') await ctx.resume();
+    if (ctx.state !== 'running') await ctx.resume().catch(() => {});
     sess.result = null;
     draw();
     $('c-critique').hidden = true;
@@ -6398,7 +6508,7 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.11.0';
+const VERSION = '1.13.0';
 
 return { VERSION };
 })();
@@ -6852,6 +6962,7 @@ function nextCard() {
   session.locked = false;
   drawCard();
   showFingering(session.fing === 'show');
+  updateFingTog();
   $('flashcard').className = 'flashcard';
   hideToast();
   if (session.mode === 'play') {
@@ -6864,6 +6975,21 @@ function nextCard() {
   }
   updateStats();
 }
+
+// Practice-screen button: fingerings on/off without leaving the session
+function updateFingTog() {
+  const b = $('fing-tog');
+  b.hidden = !anyFingerings(session.inst.id);
+  b.setAttribute('aria-pressed', String(session.fing !== 'off'));
+  b.textContent = session.fing === 'off' ? 'Fingerings: off' : session.fing === 'miss' ? 'Fingerings: after a miss' : 'Fingerings: on';
+}
+$('fing-tog').onclick = () => {
+  if (!session) return;
+  session.fing = session.fing === 'off' ? 'show' : 'off';
+  st.setup.fingerings = session.fing; save();
+  showFingering(session.fing === 'show');
+  updateFingTog();
+};
 
 function showFingering(on) {
   const box = $('fing-box');
