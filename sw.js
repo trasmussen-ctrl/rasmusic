@@ -1,5 +1,5 @@
 // Offline cache. Bump VERSION whenever any app file changes so devices pick up the update.
-const VERSION = 'notecheck-v1.5.0';
+const VERSION = 'rasmussic-v1.6.0';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest', 'icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png',
 ];
@@ -10,11 +10,12 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
-// Network first (so updates arrive when online), cache as fallback (so it works offline).
+// Network first (so updates arrive as soon as they are published), cache as fallback (so it works offline).
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
-    fetch(e.request).then((res) => {
+    // 'no-cache' asks the server whether a file changed every time (cheap), so updates appear right away
+    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
       const copy = res.clone();
       caches.open(VERSION).then((c) => c.put(e.request, copy));
       return res;

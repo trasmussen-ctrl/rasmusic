@@ -1,6 +1,6 @@
 {
-  "name": "NoteCheck: note-reading flashcards",
-  "short_name": "NoteCheck",
+  "name": "RasMussic: note reading, rhythm and practice tools",
+  "short_name": "RasMussic",
   "description": "See a note, play it on your instrument, and the app checks your pitch.",
   "start_url": "./",
   "scope": "./",
