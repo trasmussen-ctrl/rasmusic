@@ -462,6 +462,8 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .wwf-strip .cell { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 4px 2px; border-radius: 10px; font-weight: 800; font-size: 13px; }
 .wwf-strip .cell.on { background: var(--brand-soft); }
 
+.app-version { margin: 22px 0 6px; text-align: center; color: var(--muted); font-size: 13px; }
+
 </style>
 </head>
 <body>
@@ -507,6 +509,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
       <h2>Recent practice</h2>
       <ul class="recent-list" id="hub-recent"></ul>
     </div>
+    <p class="app-version" id="app-version"></p>
   </section>
 
   <!-- INSTRUMENT PICKER -->
@@ -6306,6 +6309,14 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
 return { initScales };
 })();
 
+// ---- js/version.js
+const __m_js_version = (() => {
+// App version: shown at the bottom of the home screen. build.py copies it into sw.js.
+const VERSION = '1.10.1';
+
+return { VERSION };
+})();
+
 // ---- js/app.js
 const __m_js_app = (() => {
 // RasMusic: student workflow (pick instrument -> set up -> flashcards -> results) and mic check.
@@ -6326,6 +6337,7 @@ const { initMetronome } = __m_js_metronome;
 const { renderMeasure } = __m_js_rhythm_notation;
 const { initSight } = __m_js_sight_page;
 const { initScales } = __m_js_scales_page;
+const { VERSION } = __m_js_version;
 const $ = (id) => document.getElementById(id);
 const st = load();
 const engine = new MicEngine();
@@ -7314,6 +7326,7 @@ document.addEventListener('visibilitychange', () => {
 const rhythm = initRhythm({ $, st, save, show, engine, keepAwake, recordSession });
 metro = initMetronome({ $, st, save, engine, keepAwake });
 sight = initSight({ $, st, save, show, engine, keepAwake, recordSession, getInst: () => inst, setupKey, playPitch });
+$('app-version').textContent = `RasMusic version ${VERSION}`;
 scales = initScales({ $, st, save, show, engine, keepAwake, recordSession, getInst: () => inst });
 setZones();
 renderFamilies();
