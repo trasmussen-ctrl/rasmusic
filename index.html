@@ -490,6 +490,16 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 .mic-pop p { margin: 0; }
 @media (max-width: 380px) { .bar .with-icon { padding: 0 8px; } }
 
+/* version line + history */
+.link-btn { background: none; border: 0; padding: 0; color: var(--brand); font: inherit; font-weight: 700; text-decoration: underline; cursor: pointer; }
+.history { max-height: min(60vh, 520px); overflow-y: auto; margin-right: -8px; padding-right: 8px; }
+.history section { border-top: 1px solid var(--line); padding: 10px 0 4px; }
+.history section:first-child { border-top: 0; padding-top: 0; }
+.history h3 { font-size: 16px; margin: 4px 0 6px; display: flex; align-items: center; gap: 8px; }
+.history ul { margin: 0 0 6px; padding-left: 20px; }
+.history li { margin: 3px 0; line-height: 1.4; }
+.history p { margin: 0 0 6px; }
+
 </style>
 </head>
 <body>
@@ -541,7 +551,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
       <h2>Recent practice</h2>
       <ul class="recent-list" id="hub-recent"></ul>
     </div>
-    <p class="app-version" id="app-version"></p>
+    <p class="app-version"><span id="app-version"></span> · <button type="button" class="link-btn" id="open-history">What’s new</button></p>
   </section>
 
   <!-- INSTRUMENT PICKER -->
@@ -1039,6 +1049,14 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
     </div>
   </section>
 </main>
+
+<dialog id="history">
+  <form method="dialog" class="dlg">
+    <h2>What’s new in RasMusic</h2>
+    <div class="history" id="history-list"></div>
+    <div class="dlg-actions"><button class="primary" value="close">Done</button></div>
+  </form>
+</dialog>
 
 <dialog id="settings">
   <form method="dialog" class="dlg">
@@ -6558,9 +6576,66 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.17.0';
+const VERSION = '1.18.0';
 
 return { VERSION };
+})();
+
+// ---- js/changelog.js
+const __m_js_changelog = (() => {
+// Version history shown from the home screen ("What's new"). Newest first.
+// Add an entry here with every release (and bump js/version.js).
+const CHANGELOG = [
+  { v: '1.18.0', items: ['Version history: tap "What\u2019s new" at the bottom of the home screen to see every update.'] },
+  { v: '1.17.0', items: ['Settings: new Appearance option, Automatic, Light or Dark.'] },
+  { v: '1.16.0', items: ['Rhythm: on the last rhythm of a set, the button says "Finish and see my score".'] },
+  { v: '1.15.0', items: ['Music lines: a short last line keeps the same spacing as the lines above, instead of one measure being stretched across the page.'] },
+  { v: '1.14.0', items: [
+    'Mic check button in the top bar: tests the microphone and sound, and wakes up a sleeping iPad.',
+    'Metronome: louder, with a limiter so the loudest clicks stay clean.',
+  ] },
+  { v: '1.13.0', items: [
+    'Sight-reading: fingerings under the melody (valves, slide positions, string fingers, woodwind key diagrams).',
+    'Fingerings on/off button on the playing screens of Note reading, Scales and Sight-reading.',
+    'Change settings button on the Sight-reading and Scales playing screens.',
+    'iPhone and iPad: fixed sound and microphone going silent after leaving a page and starting again.',
+  ] },
+  { v: '1.11.0', items: ['Sight-reading: Note range setting (match the level, beginner, intermediate, advanced, or custom notes).'] },
+  { v: '1.10.1', items: ['The version number now shows at the bottom of the home screen.'] },
+  { v: '1.10.0', items: [
+    'Piano, mallets and guitar: sight-reading and scales now judge the note you just struck, even with the pedal down or earlier notes still ringing.',
+    'Updates are now published straight to the site.',
+  ] },
+  { v: '1.9.1', items: ['Scales: piano finger numbers for all 12 major scales (right hand in treble clef, left hand in bass clef).'] },
+  { v: '1.9.0', items: [
+    'Woodwind fingering diagrams for all 17 woodwinds, in Note reading and Scales.',
+    'Scales: a half note on every tonic (bottom, each octave and top).',
+  ] },
+  { v: '1.8.0', items: [
+    'New Scales page: major and natural, harmonic and melodic minor scales, plus arpeggios, in one or two octaves, with note-by-note feedback.',
+    'Fingerings for brass and strings in Scales; "Next key" moves around the circle of fourths.',
+  ] },
+  { v: '1.7.0', items: [
+    'New home screen with a card for each tool and your recent practice.',
+    'New Sight-reading page: short melodies composed for your instrument, with feedback on every note.',
+  ] },
+  { v: 'Earlier', note: 'Before version 1.7 the app didn\u2019t show version numbers. In the order they were added:', items: [
+    'Note reading flashcards that listen to you play, for about 55 instruments, with written vs. concert pitch for transposing instruments.',
+    'Works as a phone or tablet app (add it to the Home Screen) and offline.',
+    'Home button in the top bar.',
+    'Games: points, streaks, Beat the clock, Three strikes and personal bests.',
+    'Better pickup for French horn and piano.',
+    'Key signatures in Note reading.',
+    'Rhythm trainer: 7 levels from whole notes to sixteenths, tap or play/clap, in 4/4, 3/4, 2/4, 6/8 and cut time.',
+    'Tuner, with tuning notes, on the home screen.',
+    'Brass fingerings and trombone slide positions; E\u266D alto horn added.',
+    'Rhythm scoring made fairer (corrects for each device\u2019s audio delay).',
+    'Metronome page with tap tempo, subdivisions and accents.',
+    'Renamed from NoteCheck to RasMusic, with the name shown in the top bar on iPhone.',
+  ] },
+];
+
+return { CHANGELOG };
 })();
 
 // ---- js/app.js
@@ -6584,6 +6659,7 @@ const { renderMeasure } = __m_js_rhythm_notation;
 const { initSight } = __m_js_sight_page;
 const { initScales } = __m_js_scales_page;
 const { VERSION } = __m_js_version;
+const { CHANGELOG } = __m_js_changelog;
 const $ = (id) => document.getElementById(id);
 const st = load();
 const engine = new MicEngine();
@@ -7631,6 +7707,16 @@ document.addEventListener('visibilitychange', () => {
 const rhythm = initRhythm({ $, st, save, show, engine, keepAwake, recordSession });
 metro = initMetronome({ $, st, save, engine, keepAwake });
 sight = initSight({ $, st, save, show, engine, keepAwake, recordSession, getInst: () => inst, setupKey, playPitch });
+// Version history
+$('open-history').onclick = () => {
+  const esc = (t) => t.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  $('history-list').innerHTML = CHANGELOG.map((r, i) => `<section class="${i === 0 ? 'current' : ''}">
+    <h3>${r.v === 'Earlier' ? 'Earlier versions' : `Version ${r.v}`}${r.v === VERSION ? ' <span class="badge">Installed</span>' : ''}</h3>
+    ${r.note ? `<p class="muted small">${esc(r.note)}</p>` : ''}
+    <ul>${r.items.map(t => `<li>${esc(t)}</li>`).join('')}</ul></section>`).join('');
+  $('history').showModal();
+};
+
 function applyTheme() {
   const t = st.settings.theme;
   if (t === 'light' || t === 'dark') document.documentElement.dataset.theme = t;
