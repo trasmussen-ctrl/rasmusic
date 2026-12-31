@@ -145,50 +145,110 @@ function topFive() {
     .map(r => ({ name: String(r[0]), minutes: Math.round(Number(r[1]) || 0), instruments: instrumentsFor(String(r[0])) }));
 }
 
+const TITLE_FONT = 'Montserrat';   // built into Google Slides
+const BODY_FONT = 'Roboto';
+const GOLD = '#f5c542';
+const SOFT = '#c9d3ff';          // light blue-grey for small text
+
 function updateLeaderboardSlide() {
   const deck = getDeck();
   const slide = getTargetSlide(deck);
   slide.getPageElements().forEach(e => e.remove());
   const W = deck.getPageWidth(), H = deck.getPageHeight();
+  const M = 56;                                     // one left/right margin for the logo, cards and footer
   slide.getBackground().setSolidFill(BRAND);
-  try { slide.insertImage(ICON_URL, 16, 14, 46, 46); } catch (e) { Logger.log('Logo not added: ' + e); }
-  text(slide, 'RasMusic', 68, 19, 120, 36, 20, '#ffffff', true, 'START');
 
+  // header: logo, then the title and the week under it; the RasMusic name on the right
+  try { slide.insertImage(ICON_URL, M, 16, 52, 52); } catch (e) { Logger.log('Logo not added: ' + e); }
+  text(slide, 'Top practicers this week', M + 64, 10, W - 2 * M - 220, 40, 26, '#ffffff', true, 'START', TITLE_FONT);
   const tz = Session.getScriptTimeZone();
   const now = new Date();
   const sunday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay());
-  // centred over the cards; kept clear of the logo and name on the left
-  text(slide, 'Top practicers this week', 200, 18, W - 400, 46, 28, '#ffffff', true, 'CENTER');
-  text(slide, 'Time in RasMusic since Sunday, ' + Utilities.formatDate(sunday, tz, 'MMMM d') +
-    ' · updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), 70, 62, W - 140, 24, 13, '#c9d3ff', false, 'CENTER');
+  text(slide, 'Time in RasMusic since Sunday, ' + Utilities.formatDate(sunday, tz, 'MMMM d'), M + 64, 46, W - 2 * M - 220, 24, 14, SOFT, false, 'START', BODY_FONT);
+  text(slide, 'RasMusic', W - M - 150, 18, 150, 40, 20, '#ffffff', true, 'END', TITLE_FONT);
 
+  // five cards
   const rows = topFive();
-  const top = 98, rowH = (H - top - 22) / 5, gap = 8, left = 70, width = W - 140;
+  const best = rows.length ? Math.max(1, rows[0].minutes) : 1;
+  const top = 84, footer = 30, gap = 7, left = M, width = W - 2 * M;
+  const rowH = (H - top - footer) / 5, cardH = rowH - gap;
   for (let i = 0; i < 5; i++) {
     const y = top + i * rowH;
     const r = rows[i];
-    const card = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, left, y, width, rowH - gap);
-    card.getFill().setSolidFill('#ffffff', i < 3 ? 0.18 : 0.10);
-    card.getBorder().setTransparent();
-    const badge = slide.insertShape(SlidesApp.ShapeType.ELLIPSE, left + 12, y + (rowH - gap - 34) / 2, 34, 34);
+    const card = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, left, y, width, cardH);
+    card.getFill().setSolidFill('#ffffff', i === 0 && r ? 0.24 : i < 3 ? 0.17 : 0.10);
+    if (i === 0 && r) { card.getBorder().setWeight(2); card.getBorder().getLineFill().setSolidFill(GOLD); }   // the leader stands out
+    else card.getBorder().setTransparent();
+
+    const badge = slide.insertShape(SlidesApp.ShapeType.ELLIPSE, left + 12, y + (cardH - 32) / 2, 32, 32);
     badge.getFill().setSolidFill(MEDALS[i]);
     badge.getBorder().setTransparent();
-    styleText(badge.getText().setText(String(i + 1)), 16, BRAND, true, 'CENTER');
+    styleText(badge.getText().setText(String(i + 1)), 15, BRAND, true, 'CENTER', TITLE_FONT);
     badge.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-    const instr = r && r.instruments ? r.instruments : ''; const nameBox = text(slide, r ? r.name + (instr ? ' – ' + instr : '') : '—', left + 60, y, width * 0.68 - 60, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'START'); if (r && instr) { const full = nameBox.getText().asString(); nameBox.getText().getRange(r.name.length, full.length).getTextStyle().setFontSize(i === 0 ? 17 : 15).setBold(false).setForegroundColor('#c9d3ff'); }
+
+    const textX = left + 56, size = i === 0 ? 21 : 18;
+    if (!r) {
+      const open = text(slide, 'Open spot: practice to claim it', textX, y, width * 0.7, cardH, 15, SOFT, false, 'START', BODY_FONT);
+      open.getText().getTextStyle().setItalic(true);
+      open.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
+      continue;
+    }
+    // progress bar along the bottom of the card, measured against the leader's time
+    const barX = textX, barW = width - (textX - left) - 18, barY = y + cardH - 10;
+    const track = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, barX, barY, barW, 4);
+    track.getFill().setSolidFill('#ffffff', 0.15); track.getBorder().setTransparent();
+    const fillW = Math.max(4, barW * Math.min(1, r.minutes / best));
+    const bar = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, barX, barY, fillW, 4);
+    bar.getFill().setSolidFill(i === 0 ? GOLD : '#ffffff', i === 0 ? 1 : 0.6); bar.getBorder().setTransparent();
+
+    const instr = r.instruments || '';
+    const nameBox = text(slide, r.name + (instr ? ' – ' + instr : ''), textX, y, width * 0.68 - 56, cardH - 6, size, '#ffffff', true, 'START', TITLE_FONT);
+    if (instr) {
+      const full = nameBox.getText().asString();
+      nameBox.getText().getRange(r.name.length, full.length).getTextStyle()
+        .setFontFamily(BODY_FONT).setFontSize(i === 0 ? 16 : 14).setBold(false).setForegroundColor(SOFT);
+    }
     nameBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
-    const minBox = text(slide, r ? r.minutes + ' min' : ' ', left + width * 0.7, y, width * 0.3 - 20, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'END');
+    const minBox = text(slide, formatMinutes(r.minutes), left + width * 0.68, y, width * 0.32 - 18, cardH - 6, size, '#ffffff', true, 'END', TITLE_FONT);
     minBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
   }
+
+  // footer
+  const fy = H - footer + 4;
+  text(slide, 'Practice in RasMusic · class code GLAA', M, fy, W / 2, 22, 12, SOFT, false, 'START', BODY_FONT);
+  text(slide, 'Updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), W / 2, fy, W / 2 - M, 22, 12, SOFT, false, 'END', BODY_FONT);
 }
 
-function instrumentsFor(name) { const tz = Session.getScriptTimeZone(); const now = new Date(); const start = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()), tz, 'yyyy-MM-dd'); const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Practice'); const found = []; if (!sheet || sheet.getLastRow() < 2) return ''; sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues().forEach(v => { const day = v[0] instanceof Date ? Utilities.formatDate(v[0], tz, 'yyyy-MM-dd') : String(v[0]).slice(0, 10); const ins = String(v[3] || '').trim(); if (String(v[1]) === name && day >= start && ins && found.indexOf(ins) < 0) found.push(ins); }); return found.length > 2 ? found.slice(0, 2).join(', ') + ' +' + (found.length - 2) : found.join(', '); } function text(slide, str, x, y, w, h, size, color, bold, align) {
+// 85 -> "1 h 25 min", 120 -> "2 h", 40 -> "40 min"
+function formatMinutes(m) {
+  if (m < 60) return m + ' min';
+  const h = Math.floor(m / 60), rest = m % 60;
+  return rest ? h + ' h ' + rest + ' min' : h + ' h';
+}
+
+// the instruments a student practiced this week (at most two, then "+1" and so on)
+function instrumentsFor(name) {
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const start = Utilities.formatDate(new Date(now.getFullYear(), now.getMonth(), now.getDate() - now.getDay()), tz, 'yyyy-MM-dd');
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('Practice');
+  const found = [];
+  if (!sheet || sheet.getLastRow() < 2) return '';
+  sheet.getRange(2, 1, sheet.getLastRow() - 1, 4).getValues().forEach(v => {
+    const day = v[0] instanceof Date ? Utilities.formatDate(v[0], tz, 'yyyy-MM-dd') : String(v[0]).slice(0, 10);
+    const ins = String(v[3] || '').trim();
+    if (String(v[1]) === name && day >= start && ins && found.indexOf(ins) < 0) found.push(ins);
+  });
+  return found.length > 2 ? found.slice(0, 2).join(', ') + ' +' + (found.length - 2) : found.join(', ');
+}
+
+function text(slide, str, x, y, w, h, size, color, bold, align, font) {
   const box = slide.insertTextBox(str, x, y, w, h);
-  styleText(box.getText(), size, color, bold, align);
+  styleText(box.getText(), size, color, bold, align, font);
   return box;
 }
-function styleText(range, size, color, bold, align) {
-  range.getTextStyle().setFontFamily('Arial').setFontSize(size).setForegroundColor(color).setBold(bold);
+function styleText(range, size, color, bold, align, font) {
+  range.getTextStyle().setFontFamily(font || BODY_FONT).setFontSize(size).setForegroundColor(color).setBold(bold);
   range.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment[align]);
   return range;
 }
