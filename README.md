@@ -28,6 +28,21 @@ A student sees a note on the staff and plays it on their instrument. RasMusic li
 - Tap the rhythm, or play or clap it into the microphone, after a count-in
 - Every note is marked on time, early, late or missed, and the app says if you're rushing or dragging
 
+**Sight-reading**
+- Short melodies (4 or 8 measures) composed fresh each time in your key and range, in 4 levels
+- Play along after a count-in; every note is marked right, close or wrong
+- Written feedback by measure: wrong notes, key-signature slips, octaves, rushing or dragging, rests and tuning
+
+**Scales and arpeggios**
+- Major, natural minor, harmonic minor and melodic minor scales, plus major and minor arpeggios
+- One or two octaves, placed in your instrument's range (choose the starting octave when more than one fits)
+- Half note on every tonic (the bottom, each octave and the top), quarter notes in between
+- Optional fingerings: valves for brass, slide positions for trombone, string and finger for violin, viola, cello, guitar and bass, key diagrams for all woodwinds, and piano finger numbers for major scales (right hand in treble clef, left hand in bass clef)
+- Set the tempo, play after a count-in, and get the same note-by-note feedback as sight-reading; "Next key" moves around the circle of fourths
+
+**Woodwind fingerings**
+- Key diagrams for all 17 woodwinds (flutes, double reeds, clarinets and saxophones), shown in Note reading (Show or After a miss) and under the music in Scales
+
 **Tuner and metronome**
 - Tuner in written or concert pitch, with tuning notes (concert B♭, F, A, E♭)
 - Metronome from 30 to 250 BPM, with tap tempo, subdivisions, accents, and meters including 6/8 and 7/8
@@ -39,8 +54,8 @@ Flute, piccolo, oboe, English horn, bassoon, all clarinets (E♭ to contrabass),
 ## Getting started (students)
 
 1. Open the link above in **Safari** (iPhone/iPad) or **Chrome** (everything else).
-2. Choose your instrument, then tap **Tune up first** and **allow the microphone**.
-3. Pick a range and a game, then tap **Start** and play the note you see.
+2. Tap **Change instrument** and choose yours.
+3. Pick a tool on the home screen (Note reading, Rhythm, Sight-reading, Scales, Tuner or Metronome) and **allow the microphone** when asked.
 
 **Install it like an app:** on iPhone or iPad, tap **Share → Add to Home Screen**. In Chrome, click the install icon in the address bar. After the first visit it also works offline.
 

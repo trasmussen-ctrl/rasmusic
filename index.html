@@ -1332,7 +1332,21 @@ function detectionProfile(inst) {
   };
 }
 
-return { FAMILIES, INSTRUMENTS, PROFILES, clefsOf, detectionProfile, getInstrument };
+/** Struck or plucked instruments: the sound dies away after each note. */
+const decays = (inst) => ['keys', 'mallet', 'plucked'].includes(inst.profile);
+
+/**
+ * Detection profile narrowed to one exercise (sounding MIDI lo..hi, plus an octave and a bit
+ * either side for octave and wrong-note errors). A smaller search range means a shorter window
+ * (quicker response) and no false low readings from a piano's low strings or pedal resonance.
+ */
+function exerciseProfile(inst, lo, hi) {
+  const base = detectionProfile(inst);
+  const f = (mm) => 440 * 2 ** ((mm - 69) / 12);
+  return { ...base, minFreq: Math.max(base.minFreq, f(lo - 14)), maxFreq: Math.min(base.maxFreq, f(hi + 14)) };
+}
+
+return { FAMILIES, INSTRUMENTS, PROFILES, clefsOf, decays, detectionProfile, exerciseProfile, getInstrument };
 })();
 
 // ---- js/glyphs.js
@@ -1847,7 +1861,7 @@ function windowSizeFor(sampleRate, minFreq) {
   return Math.min(16384, Math.max(1024, nextPow2(need)));
 }
 
-return { McLeodDetector, windowSizeFor };
+return { FFT, McLeodDetector, windowSizeFor };
 })();
 
 // ---- js/pitch/engine.js
@@ -4969,6 +4983,107 @@ function engravePassage(passage, opts) {
 return { engravePassage };
 })();
 
+// ---- js/pitch/salience.js
+const __m_js_pitch_salience = (() => {
+// Which note was just struck? For pianos, mallets and plucked strings the previous notes keep
+// ringing (pedal, legato, open strings), so a single-pitch detector can hear a blend. Instead we
+// measure each semitone's harmonic "salience" (its partials summed) in a long spectrum, and
+// later compare just after each expected attack with just before it: the struck note is the
+// one that got louder. Pure functions + a small browser tap. Works in Node for tests.
+const { FFT } = __m_js_pitch_mpm;
+const SPEC_SIZE = 8192;
+const H = 8;                                     // partials summed
+const W = Array.from({ length: H }, (_, i) => 1 / Math.sqrt(i + 1));
+
+/**
+ * Harmonic salience of each MIDI note lo..hi from a linear magnitude spectrum.
+ * Returns 2n values: [all partials for each note..., odd partials only for each note...].
+ * The odd partials tell a note from the octave above it (which shares only its even partials).
+ */
+function semitoneSalience(mag, binHz, lo, hi) {
+  const n = hi - lo + 1;
+  const out = new Float32Array(2 * n);
+  const nb = mag.length;
+  for (let m = lo; m <= hi; m++) {
+    const f0 = 440 * 2 ** ((m - 69) / 12);
+    let s = 0;
+    for (let h = 1; h <= H; h++) {
+      const f = h * f0 * Math.sqrt(1 + 0.0004 * h * h);        // a little piano stretch
+      const tol = f * (2 ** ((35 + 4 * h) / 1200) - 1);         // ±(35..67) cents
+      const b0 = Math.max(1, Math.floor((f - tol) / binHz)), b1 = Math.min(nb - 1, Math.ceil((f + tol) / binHz));
+      if (b0 >= nb) break;
+      let mx = 0;
+      for (let b = b0; b <= b1; b++) if (mag[b] > mx) mx = mag[b];
+      s += W[h - 1] * mx;
+      if (h % 2) out[n + m - lo] += W[h - 1] * mx;
+    }
+    out[m - lo] = s;
+  }
+  return out;
+}
+
+/** Blackman-windowed magnitude spectrum of a time buffer (same window as a Web Audio analyser). */
+function magnitudes(buf, fft = new FFT(buf.length)) {
+  const n = buf.length, re = new Float64Array(n), im = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const w = 0.42 - 0.5 * Math.cos(2 * Math.PI * i / n) + 0.08 * Math.cos(4 * Math.PI * i / n);
+    re[i] = buf[i] * w;
+  }
+  fft.transform(re, im);
+  const mag = new Float32Array(n / 2);
+  for (let i = 0; i < n / 2; i++) mag[i] = Math.hypot(re[i], im[i]) / n;
+  return mag;
+}
+
+/**
+ * The semitone struck at time t: compares salience just after t with just before.
+ * spectra: [{t (window centre), sal}], lo = MIDI of sal[0]. Returns {midi, strength} or null.
+ */
+function struckNote(spectra, lo, t, nextT) {
+  const mean = (a, b) => {
+    const fs = spectra.filter(s => s.t >= a && s.t <= b);
+    if (!fs.length) return null;
+    const out = new Float32Array(fs[0].sal.length);
+    for (const s of fs) for (let i = 0; i < out.length; i++) out[i] += s.sal[i] / fs.length;
+    return out;
+  };
+  const before = mean(t - 0.2, t - 0.06);
+  const after = mean(t + 0.07, Math.min(t + 0.2, Math.max(t + 0.08, nextT - 0.02)));
+  if (!after) return null;
+  const all = after.map((v, i) => Math.max(0, v - (before ? before[i] : 0)));
+  const n = all.length / 2, diff = all.subarray(0, n), odd = all.subarray(n);
+  let best = 0;
+  for (let i = 1; i < n; i++) if (diff[i] > diff[best]) best = i;
+  // Re-striking a note that is still ringing lifts its upper partials most, which can look like
+  // the octave above. If the lower note's odd partials rose too, it was the lower note.
+  while (best >= 12 && odd[best - 12] >= 0.3 * odd[best] && diff[best - 12] >= 0.4 * diff[best]) best -= 12;
+  const total = after.subarray(0, n).reduce((a, b) => a + b, 0) / n;
+  return { midi: lo + best, strength: diff[best], rel: total ? diff[best] / total : 0, diff, lo };
+}
+
+/** Browser: a long-window analyser on the microphone, read once per pitch frame. */
+class SpectrumTap {
+  constructor(ctx, input, lo, hi) {
+    this.ctx = ctx; this.lo = lo; this.hi = hi;
+    this.an = ctx.createAnalyser();
+    this.an.fftSize = SPEC_SIZE;
+    this.an.smoothingTimeConstant = 0;
+    input.connect(this.an);
+    this.db = new Float32Array(SPEC_SIZE / 2);
+    this.mag = new Float32Array(SPEC_SIZE / 2);
+  }
+  read() {
+    this.an.getFloatFrequencyData(this.db);
+    for (let i = 0; i < this.db.length; i++) this.mag[i] = this.db[i] > -200 ? 10 ** (this.db[i] / 20) : 0;
+    const t = this.ctx.currentTime - SPEC_SIZE / (2 * this.ctx.sampleRate);
+    return { t, sal: semitoneSalience(this.mag, this.ctx.sampleRate / SPEC_SIZE, this.lo, this.hi) };
+  }
+  stop() { try { this.an.disconnect(); } catch { /* already */ } }
+}
+
+return { SPEC_SIZE, SpectrumTap, magnitudes, semitoneSalience, struckNote };
+})();
+
 // ---- js/sight/analyze.js
 const __m_js_sight_analyze = (() => {
 // Analyses a recorded sight-reading performance against the written passage and writes
@@ -4982,6 +5097,7 @@ const __m_js_sight_analyze = (() => {
 // (4) check rests, (5) turn it all into scores, note colours and comments.
 
 const { scoreAttempt } = __m_js_rhythm_timing;
+const { struckNote } = __m_js_pitch_salience;
 const { freqToMidiFloat, noteName, spellInKey, keyName, LETTERS } = __m_js_music;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
 
@@ -5006,6 +5122,10 @@ const mlist = (ms) => { const u = [...new Set(ms)].sort((a, b) => a - b).map(m =
  * @param o.meter   METERS entry
  * @param o.window  timing window (s)
  * @param o.a4, o.toleranceCents, o.clarity, o.transpose, o.keyFifths, o.gate, o.wind
+ * @param o.decay   struck/plucked instrument (piano, mallets, guitar): judge each note from just
+ *                  after its attack, accept the written note when it is clearly present even if an
+ *                  earlier note is still ringing (pedal, legato), and count a rest as broken only
+ *                  when a new note is struck in it
  */
 function analyzePerformance(o) {
   const { notes, rests, meter, a4 = 440, toleranceCents = 40, transpose = 0, keyFifths = 0 } = o;
@@ -5023,28 +5143,66 @@ function analyzePerformance(o) {
   }
   const energy = [...o.onsets].sort((a, b) => a - b);
   const onsets = [...energy];
-  for (const p of pitchOnsets) if (!energy.some(e => Math.abs(e - p) < 0.09)) onsets.push(p);
+  // Struck notes always have an attack, and ringing notes make pitch-change onsets unreliable
+  if (!o.decay) for (const p of pitchOnsets) if (!energy.some(e => Math.abs(e - p) < 0.09)) onsets.push(p);
   onsets.sort((a, b) => a - b);
 
   // (2) Rhythm (with device delay removed)
   const expectedTimes = notes.map(n => n.t0);
   const rhythm = scoreAttempt(expectedTimes, onsets, o.window, { align: 0.15 });
+  if (o.decay && rhythm.extras.length) {
+    // ringing notes and pedal noise make false attacks: judge only the written notes
+    rhythm.extras = [];
+    rhythm.score = notes.length ? Math.round(100 * (rhythm.good + 0.5 * rhythm.close) / notes.length) : 0;
+  }
   const off = rhythm.offset;
 
   // (3) Pitch of each note, from the middle of where it should sound
   const per = notes.map((n, i) => {
     const dur = n.t1 - n.t0;
-    const a = n.t0 + Math.min(0.09, dur * 0.35), b = n.t1 - Math.min(0.06, dur * 0.2);
-    const fs = valid.filter(f => f.t - off >= a && f.t - off <= b);
+    const a = o.decay ? n.t0 + Math.min(0.05, dur * 0.2) : n.t0 + Math.min(0.09, dur * 0.35);
+    const b = o.decay ? Math.min(n.t1 - Math.min(0.03, dur * 0.1), n.t0 + 0.4) : n.t1 - Math.min(0.06, dur * 0.2);
+    let fs = valid.filter(f => f.t - off >= a && f.t - off <= b);
+    let hitMpm = false;
+    if (o.decay && fs.length) {
+      // with the previous note still ringing, the frames can disagree: if the written note is
+      // clearly there, judge it from those frames
+      const hit = fs.filter(f => Math.abs(f.m - n.midi) <= 0.5);
+      if (hit.length >= Math.max(1, fs.length * 0.3)) { fs = hit; hitMpm = true; }
+      else {
+        // otherwise take the most common note (a mix can make the median land between notes)
+        const count = new Map();
+        for (const f of fs) count.set(Math.round(f.m), (count.get(Math.round(f.m)) || 0) + 1);
+        const top = [...count].sort((x, y) => y[1] - x[1])[0][0];
+        fs = fs.filter(f => Math.round(f.m) === top);
+      }
+    }
     const timing = rhythm.notes[i];
     const r = { ...n, timing: timing.grade, err: timing.err, frames: fs.length };
+    if (o.decay && o.spectra?.length) {
+      // which note got louder at this attack? (works with earlier notes still ringing)
+      const next = notes[i + 1] ? notes[i + 1].t0 : n.t1 + 0.3;
+      const sn = struckNote(o.spectra, o.specLo, n.t0 + off, next + off);
+      const strong = sn && sn.rel >= 0.12;
+      // the attack decides; the steady pitch only settles octave doubt (an earlier note of the
+      // same name may still be ringing, so it can't overrule a clearly different struck note)
+      if ((strong && (sn.midi === n.midi || (hitMpm && (sn.midi - n.midi) % 12 === 0))) || (!strong && hitMpm)) {
+        r.pitch = 'right'; r.cents = 0; r.heardWritten = n.midi - transpose; return r;
+      }
+      if (strong) {
+        r.heard = sn.midi; r.heardWritten = sn.midi - transpose;
+        r.pitch = (sn.midi - n.midi) % 12 === 0 ? 'octave' : 'wrong';
+        if (r.pitch === 'octave') r.octaves = (sn.midi - n.midi) / 12;
+        return r;
+      }
+    }
     if (!fs.length) { r.pitch = 'missing'; return r; }
     const heard = median(fs.map(f => f.m));
     const nearest = Math.round(heard);
     const diff = heard - n.midi;
     r.heard = heard; r.cents = Math.round(diff * 100);
     r.heardWritten = nearest - transpose;
-    if (Math.abs(diff) * 100 <= toleranceCents) r.pitch = 'right';
+    if (Math.abs(diff) * 100 <= toleranceCents || (o.decay && Math.abs(diff) <= 0.6)) r.pitch = 'right';   // a player can't retune a piano
     else if (Math.abs(diff) <= 0.6) r.pitch = 'tune';
     else if (nearest !== n.midi && (nearest - n.midi) % 12 === 0) { r.pitch = 'octave'; r.octaves = (nearest - n.midi) / 12; }
     else r.pitch = 'wrong';
@@ -5057,6 +5215,12 @@ function analyzePerformance(o) {
     const a = rs.t0 + dur * 0.3, b = rs.t1 - dur * 0.15;
     const inside = valid.filter(f => f.t - off >= a && f.t - off <= b).length;
     const all = o.frames.filter(f => f.t - off >= a && f.t - off <= b).length;
+    if (o.decay) {
+      // a note struck during the rest (ringing from before is fine on a piano)
+      const hits = onsets.filter(t => t - off >= rs.t0 + Math.min(0.08, dur * 0.3) && t - off <= rs.t1 - Math.min(0.08, dur * 0.3));
+      if (!o.spectra?.length) return hits.length > 0;
+      return hits.some(t => { const sn = struckNote(o.spectra, o.specLo, t, rs.t1 + off); return sn && sn.rel >= 0.2; });
+    }
     return all >= 2 && inside / all >= 0.6;
   }).map(rs => rs.mi);
 
@@ -5104,9 +5268,9 @@ function analyzePerformance(o) {
   const drifting = Math.abs(rhythm.drift) > 0.05;     // a tempo drift already explains early/late notes
   if (!drifting && (early.length >= 2 || (early.length && early.length > late.length))) add('fix', `Rhythm: some notes came early in ${mlist(early.map(p => p.mi))}. Count the full value of the notes before them.`);
   if (!drifting && (late.length >= 2 || (late.length && late.length > early.length))) add('fix', `Rhythm: some notes came late in ${mlist(late.map(p => p.mi))}.${late.some(p => p.afterRest) ? ' Come in right after the rest.' : ''}`);
-  if (missedT.length >= 2) add('fix', `Rhythm: some note starts weren't clear in ${mlist(missedT.map(p => p.mi))}. Tongue each note so its start can be heard.`);
-  if (rhythm.extras.length >= 2) add('fix', 'Extra notes: the microphone heard more note starts than written. Hold long notes for their full value without re-tonguing.');
-  if (restIssues.length) add('fix', `Rests: you kept playing through the rest in ${mlist(restIssues)}. Stop the sound for every rest.`);
+  if (missedT.length >= 2) add('fix', `Rhythm: some note starts weren't clear in ${mlist(missedT.map(p => p.mi))}. ${o.decay ? 'Play each note clearly, and keep the pedal light.' : 'Tongue each note so its start can be heard.'}`);
+  if (rhythm.extras.length >= 2) add('fix', o.decay ? 'Extra notes: the microphone heard more notes struck than written.' : 'Extra notes: the microphone heard more note starts than written. Hold long notes for their full value without re-tonguing.');
+  if (restIssues.length) add('fix', o.decay ? `Rests: a note was played during the rest in ${mlist(restIssues)}. Wait out every rest.` : `Rests: you kept playing through the rest in ${mlist(restIssues)}. Stop the sound for every rest.`);
 
   // tuning
   const tuned = per.filter(p => p.pitch === 'right' || p.pitch === 'tune');
@@ -5134,6 +5298,30 @@ function analyzePerformance(o) {
 return { analyzePerformance };
 })();
 
+// ---- js/sight/listen.js
+const __m_js_sight_listen = (() => {
+// Shared by sight-reading and scales: set the microphone up for one exercise.
+const { exerciseProfile, decays } = __m_js_instruments;
+const { SpectrumTap } = __m_js_pitch_salience;
+/** Narrow the pitch search to the exercise; for piano/mallets/guitar also watch the spectrum. */
+function startListening(engine, onsets, inst, plan) {
+  const ms = plan.notes.map(n => n.midi);
+  const lo = Math.min(...ms), hi = Math.max(...ms);
+  engine.setProfile(exerciseProfile(inst, lo, hi));
+  const decay = decays(inst);
+  // struck notes ring on, so a new note only adds part of the loudness: a lower rise counts
+  onsets.core.ratio = decay ? 1.6 : 2.2;
+  const tap = decay ? new SpectrumTap(engine.ctx, engine.input, lo - 14, hi + 14) : null;
+  return { decay, tap, specLo: lo - 14, spectra: [] };
+}
+
+function listenFrame(l) { if (l?.tap) l.spectra.push(l.tap.read()); }
+function stopListening(l) { l?.tap?.stop(); if (l) l.tap = null; }
+const listenOptions = (l) => (l ? { decay: l.decay, spectra: l.spectra, specLo: l.specLo } : {});
+
+return { listenFrame, listenOptions, startListening, stopListening };
+})();
+
 // ---- js/sight/page.js
 const __m_js_sight_page = (() => {
 // Sight-reading screens: choose a level, read a freshly composed melody, play it after a
@@ -5141,6 +5329,7 @@ const __m_js_sight_page = (() => {
 const { composePassage, sightRange, SIGHT_LEVELS } = __m_js_sight_compose;
 const { engravePassage } = __m_js_sight_engrave;
 const { analyzePerformance } = __m_js_sight_analyze;
+const { startListening, listenFrame, stopListening, listenOptions } = __m_js_sight_listen;
 const { METERS } = __m_js_rhythm_patterns;
 const { click, outputLatency, OnsetDetector, windowFor } = __m_js_rhythm_timing;
 const { CONCERT_KEYS, keyName, keySignatureText, writtenKey, keyAccidentals, midiToFreq } = __m_js_music;
@@ -5335,14 +5524,14 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i % p.beatsPerBar === 0);
     if (S.clicks) for (let b = 0; b < p.totalTicks / METERS[sess.meter].beatTicks; b++) click(ctx, p.start + b * p.spb, b % p.beatsPerBar === 0, 0.25);
     detector.take();
-    run = { demo: false, p, ctx, frames: [] };
+    run = { demo: false, p, ctx, frames: [], listen: startListening(engine, detector, sess.inst, p) };
     $('s-go').disabled = true; $('s-hear').disabled = true; $('s-new').disabled = true;
     animate();
   };
 
   function onFrame(f) {
     if (detector) $('s-level').style.width = `${Math.min(100, 100 * Math.sqrt(f.rms / 0.3))}%`;
-    if (run && !run.demo && f.ct != null) run.frames.push({ t: f.ct + outputLatency(run.ctx) * 0, freq: f.freq, clarity: f.clarity, rms: f.rms });
+    if (run && !run.demo && f.ct != null) { run.frames.push({ t: f.ct, freq: f.freq, clarity: f.clarity, rms: f.rms }); listenFrame(run.listen); }
   }
 
   function animate() {
@@ -5392,6 +5581,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
 
   function stopRun() {
     cancelAnimationFrame(raf);
+    stopListening(run?.listen);
     run = null;
     document.querySelectorAll('#s-music .playhead').forEach(p => p.classList.remove('on'));
     document.querySelectorAll('#s-beats i').forEach(b => b.classList.remove('on'));
@@ -5412,7 +5602,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
       window: windowFor(st.rhythm?.tolerance || 'normal', r.p.notes.map(n => n.t0)),
       a4: st.settings.a4, toleranceCents: Math.max(st.settings.toleranceCents, 35), clarity: prof.clarity * 0.95,
       transpose: inst.transpose, keyFifths: sess.keyFifths, gate: Math.max(0.008, floor * 3),
-      wind: inst.family === 'Woodwinds' || inst.family === 'Brass',
+      wind: inst.family === 'Woodwinds' || inst.family === 'Brass', ...listenOptions(r.listen),
     });
     sess.result = res;
     sess.attempts++;
@@ -5733,6 +5923,7 @@ const __m_js_scales_page = (() => {
 const { buildScale, placements, bestPlacement, keyTitle, SCALE_TYPES, MAJOR_KEYS, MINOR_KEYS, CIRCLE } = __m_js_scales_build;
 const { engravePassage } = __m_js_sight_engrave;
 const { analyzePerformance } = __m_js_sight_analyze;
+const { startListening, listenFrame, stopListening, listenOptions } = __m_js_sight_listen;
 const { METERS } = __m_js_rhythm_patterns;
 const { click, outputLatency, OnsetDetector, windowFor } = __m_js_rhythm_timing;
 const { writtenKey, keyAccidentals, midiToFreq, noteName, keySignatureText } = __m_js_music;
@@ -5979,14 +6170,14 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     for (let i = 0; i < p.countIn; i++) click(ctx, p.t0 + i * p.spb, i === 0);
     if (C.clicks) for (let b = 0; b < p.totalTicks / 4; b++) click(ctx, p.start + b * p.spb, b % 4 === 0, 0.25);
     detector.take();
-    run = { demo: false, p, ctx, frames: [] };
+    run = { demo: false, p, ctx, frames: [], listen: startListening(engine, detector, sess.inst, p) };
     $('c-go').disabled = true; $('c-hear').disabled = true; $('c-next').disabled = true;
     animate();
   };
 
   function onFrame(f) {
     if (detector) $('c-level').style.width = `${Math.min(100, 100 * Math.sqrt(f.rms / 0.3))}%`;
-    if (run && !run.demo && f.ct != null) run.frames.push({ t: f.ct, freq: f.freq, clarity: f.clarity, rms: f.rms });
+    if (run && !run.demo && f.ct != null) { run.frames.push({ t: f.ct, freq: f.freq, clarity: f.clarity, rms: f.rms }); listenFrame(run.listen); }
   }
 
   function animate() {
@@ -6037,6 +6228,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
 
   function stopRun() {
     cancelAnimationFrame(raf);
+    stopListening(run?.listen);
     run = null;
     document.querySelectorAll('#c-music .playhead').forEach(p => p.classList.remove('on'));
     document.querySelectorAll('#c-beats i').forEach(b => b.classList.remove('on'));
@@ -6057,7 +6249,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
       window: windowFor(st.rhythm?.tolerance || 'normal', r.p.notes.map(n => n.t0)),
       a4: st.settings.a4, toleranceCents: Math.max(st.settings.toleranceCents, 35), clarity: prof.clarity * 0.95,
       transpose: inst.transpose, keyFifths: sess.fifths, gate: Math.max(0.008, floor * 3),
-      wind: inst.family === 'Woodwinds' || inst.family === 'Brass',
+      wind: inst.family === 'Woodwinds' || inst.family === 'Brass', ...listenOptions(r.listen),
     });
     sess.result = res;
     sess.attempts++;
