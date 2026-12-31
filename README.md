@@ -30,6 +30,7 @@ A student sees a note on the staff and plays it on their instrument. RasMusic li
 
 **Sight-reading**
 - Short melodies (4 or 8 measures) composed fresh each time in your key and range, in 4 levels
+- Note range: match the level, beginner, intermediate, advanced, or a custom lowest and highest note
 - Play along after a count-in; every note is marked right, close or wrong
 - Written feedback by measure: wrong notes, key-signature slips, octaves, rushing or dragging, rests and tuning
 

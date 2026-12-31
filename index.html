@@ -781,6 +781,22 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
         </div>
         <div class="setup-col">
           <div class="field" id="s-clef-field"><label>Clef</label><div class="seg" id="s-clef"></div></div>
+          <div class="field">
+            <label for="s-range">Note range</label>
+            <select id="s-range" class="select">
+              <option value="level">Match the level</option>
+              <option value="beginner">Beginner</option>
+              <option value="intermediate">Intermediate</option>
+              <option value="advanced">Advanced</option>
+              <option value="custom">Custom…</option>
+            </select>
+            <div class="range-row" id="s-custom" hidden>
+              <label class="sr" for="s-range-lo">Lowest note</label><select id="s-range-lo"></select>
+              <span>to</span>
+              <label class="sr" for="s-range-hi">Highest note</label><select id="s-range-hi"></select>
+            </div>
+            <div class="muted small" id="s-range-text"></div>
+          </div>
           <div class="field"><label for="s-key">Key</label><select id="s-key" class="select"></select><div class="muted small" id="s-key-text"></div></div>
           <div class="field"><label>Time signature</label><div class="seg" id="s-meter"></div></div>
           <div class="field two">
@@ -4474,6 +4490,18 @@ function softPick(items, cost, rng, temp = 0.5) {
 function composePassage({ meter, level, measures = 4, keyFifths = 0, range, rng = Math.random }) {
   const L = SIGHT_LEVELS[level - 1];
   const m = METERS[meter];
+  // The melody ends on the tonic, so the range must hold one: stretch to the nearest if not
+  {
+    const pc = (((keyFifths * 7) % 12) + 12) % 12;
+    let [lo, hi] = range;
+    let has = false;
+    for (let x = lo; x <= hi; x++) if (((x % 12) + 12) % 12 === pc) has = true;
+    if (!has) {
+      const up = hi + 1 + ((pc - (hi + 1)) % 12 + 12) % 12, down = lo - 1 - (((lo - 1) - pc) % 12 + 12) % 12;
+      if (up - hi <= lo - down) hi = up; else lo = down;
+      range = [lo, hi];
+    }
+  }
   for (let attempt = 0; attempt < 60; attempt++) {
     const res = tryCompose({ meter, L, m, measures, keyFifths, range, rng, level });
     if (res) return res;
@@ -4678,8 +4706,14 @@ function addChromatic(out, notes, keyFifths, rng) {
 function fallback({ meter, measures, keyFifths, range }) {
   const m = METERS[meter];
   const tonicPc = (((keyFifths * 7) % 12) + 12) % 12;
+  // a tonic inside the range, with room for a 5th above it (or below it, near the top)
   let t = range[0] + ((tonicPc - range[0]) % 12 + 12) % 12;
-  const degs = [0, 1, 2, 3, 4, 3, 2, 1, 0];
+  let dir = 1;
+  if (degreeMidi(4, t) > range[1]) {
+    if (t - 12 >= range[0] - 2 && degreeMidi(4, t - 12) <= range[1]) t -= 12;
+    else dir = -1;
+  }
+  const degs = [0, 1, 2, 3, 4, 3, 2, 1, 0].map(d => d * dir);
   const out = [];
   let k = 0;
   for (let mi = 0; mi < measures; mi++) {
@@ -4696,14 +4730,26 @@ function fallback({ meter, measures, keyFifths, range }) {
 }
 
 /** Comfortable written range for sight-reading: the level's range, trimmed a little at the top. */
-function sightRange(inst, clef, level) {
-  const r = inst.clefs[clef][SIGHT_LEVELS[level - 1].range];
+const MIN_SIGHT_SPAN = 9;   // a melody needs at least a 6th to move in
+
+/**
+ * Written range for a passage. choice: 'level' (the level's usual range), 'beginner',
+ * 'intermediate', 'advanced', or [lo, hi] (a custom range, widened to a 6th if needed).
+ */
+function sightRange(inst, clef, level, choice = 'level') {
+  if (Array.isArray(choice)) {
+    let [lo, hi] = choice;
+    const full = inst.clefs[clef].advanced;
+    if (hi - lo < MIN_SIGHT_SPAN) hi = Math.min(full[1], lo + MIN_SIGHT_SPAN), lo = Math.min(lo, hi - MIN_SIGHT_SPAN);
+    return [lo, hi];
+  }
+  const r = inst.clefs[clef][choice === 'level' || !choice ? SIGHT_LEVELS[level - 1].range : choice];
   const lo = r[0], hi = Math.max(r[0] + 9, r[1] - (level >= 3 ? 0 : 0));
   return [lo, hi];
 }
 
 
-return { LETTERS, SIGHT_LEVELS, composePassage, keyAccidentals, sightRange, spellings };
+return { LETTERS, MIN_SIGHT_SPAN, SIGHT_LEVELS, composePassage, keyAccidentals, sightRange, spellings };
 })();
 
 // ---- js/sight/engrave.js
@@ -5329,13 +5375,13 @@ return { listenFrame, listenOptions, startListening, stopListening };
 const __m_js_sight_page = (() => {
 // Sight-reading screens: choose a level, read a freshly composed melody, play it after a
 // count-in, and get a note-by-note critique of pitch and rhythm.
-const { composePassage, sightRange, SIGHT_LEVELS } = __m_js_sight_compose;
+const { composePassage, sightRange, SIGHT_LEVELS, MIN_SIGHT_SPAN } = __m_js_sight_compose;
 const { engravePassage } = __m_js_sight_engrave;
 const { analyzePerformance } = __m_js_sight_analyze;
 const { startListening, listenFrame, stopListening, listenOptions } = __m_js_sight_listen;
 const { METERS } = __m_js_rhythm_patterns;
 const { click, outputLatency, OnsetDetector, windowFor } = __m_js_rhythm_timing;
-const { CONCERT_KEYS, keyName, keySignatureText, writtenKey, keyAccidentals, midiToFreq } = __m_js_music;
+const { CONCERT_KEYS, keyName, keySignatureText, writtenKey, keyAccidentals, midiToFreq, noteName, spellMidi } = __m_js_music;
 const { clefsOf, detectionProfile } = __m_js_instruments;
 const { CLEFS } = __m_js_staff;
 const SIGHT_METERS = ['4/4', '3/4', '2/4', '6/8', '2/2'];
@@ -5368,7 +5414,8 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
       `<button type="button" data-lv="${i + 1}" aria-pressed="${S.level === i + 1}"><span class="num">${i + 1}</span><b>${L.name}</b><span class="muted small">${L.desc}</span></button>`).join('');
     const clefs = clefsOf(inst);
     $('s-clef-field').hidden = clefs.length < 2;
-    seg($('s-clef'), clefs.map(c => [c, CLEFS[c].label]), clefOf(inst), (v) => { S.clef = v; save(); });
+    seg($('s-clef'), clefs.map(c => [c, CLEFS[c].label]), clefOf(inst), (v) => { S.clef = v; save(); render(); });
+    renderRange(inst);
     $('s-key').innerHTML = CONCERT_KEYS.map(k => `<option value="${k}">${inst.transpose ? 'Concert ' : ''}${keyName(k)}</option>`).join('');
     $('s-key').value = String(S.key);
     const wk = writtenKey(S.key, inst.transpose);
@@ -5378,12 +5425,51 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
     seg($('s-clicks'), [['false', 'Off'], ['true', 'On']], String(S.clicks), (v) => { S.clicks = v === 'true'; save(); });
     $('s-tempo').textContent = tempoOf();
   }
+  // ---- note range
+  const customKey = (inst) => `${inst.id}:${clefOf(inst)}`;
+  function rangeChoice(inst) {
+    const r = S.range || 'level';
+    if (r !== 'custom') return r;
+    return (S.customRanges || {})[customKey(inst)] || [...inst.clefs[clefOf(inst)].beginner];
+  }
+  const nm = (m) => noteName(spellMidi(m));
+  function renderRange(inst) {
+    const clef = clefOf(inst);
+    $('s-range').value = S.range || 'level';
+    const custom = (S.range || 'level') === 'custom';
+    $('s-custom').hidden = !custom;
+    if (custom) {
+      const full = inst.clefs[clef].advanced, [lo, hi] = rangeChoice(inst);
+      const opts = [];
+      for (let m = full[0]; m <= full[1]; m++) opts.push(`<option value="${m}">${nm(m)}</option>`);
+      $('s-range-lo').innerHTML = opts.join(''); $('s-range-hi').innerHTML = opts.join('');
+      $('s-range-lo').value = lo; $('s-range-hi').value = hi;
+    }
+    const [lo, hi] = sightRange(inst, clef, S.level, rangeChoice(inst));
+    $('s-range-text').textContent = `Notes from ${nm(lo)} to ${nm(hi)} (written).${custom ? ' A custom range needs at least a 6th, so the other note moves to make room.' : ''}`;
+  }
+  $('s-range').onchange = (e) => { S.range = e.target.value; save(); renderRange(getInst()); };
+  const setCustom = (which) => {
+    const inst = getInst();
+    let lo = +$('s-range-lo').value, hi = +$('s-range-hi').value;
+    const full = inst.clefs[clefOf(inst)].advanced;
+    if (hi - lo < MIN_SIGHT_SPAN) {      // keep at least a 5th: move the other end
+      if (which === 'lo') hi = Math.min(full[1], lo + MIN_SIGHT_SPAN), lo = Math.min(lo, hi - MIN_SIGHT_SPAN);
+      else lo = Math.max(full[0], hi - MIN_SIGHT_SPAN), hi = Math.max(hi, lo + MIN_SIGHT_SPAN);
+    }
+    (S.customRanges ||= {})[customKey(inst)] = [lo, hi];
+    save(); renderRange(inst);
+  };
+  $('s-range-lo').onchange = () => setCustom('lo');
+  $('s-range-hi').onchange = () => setCustom('hi');
+
   $('s-levels').onclick = (e) => {
     const b = e.target.closest('button[data-lv]');
     if (!b) return;
     S.level = +b.dataset.lv; S.tempo = null; save();
     for (const x of $('s-levels').querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
     $('s-tempo').textContent = tempoOf();
+    renderRange(getInst());
   };
   $('s-key').onchange = (e) => { S.key = +e.target.value; save(); render(); };
   $('s-slower').onclick = () => { S.tempo = Math.max(40, tempoOf() - 4); save(); $('s-tempo').textContent = S.tempo; };
@@ -5393,7 +5479,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
   // ------------------------------------------------------------ session
   function start() {
     const inst = getInst();
-    sess = { inst, clef: clefOf(inst), level: S.level, meter: S.meter, measures: S.measures, tempo: tempoOf(),
+    sess = { inst, clef: clefOf(inst), level: S.level, range: sightRange(inst, clefOf(inst), S.level, rangeChoice(inst)), meter: S.meter, measures: S.measures, tempo: tempoOf(),
              keyFifths: writtenKey(S.key, inst.transpose), results: [], count: 0, startedAt: Date.now() };
     $('s-title').textContent = `Sight-reading · Level ${sess.level}: ${SIGHT_LEVELS[sess.level - 1].name}`;
     $('s-sub').textContent = `${inst.name} · ${keyName(sess.keyFifths)} · ${METERS[sess.meter].label} · ${sess.tempo} bpm`;
@@ -5405,7 +5491,7 @@ function initSight({ $, st, save, show, engine, keepAwake, recordSession, getIns
   function newPassage() {
     stopRun();
     const inst = sess.inst;
-    sess.passage = composePassage({ meter: sess.meter, level: sess.level, measures: sess.measures, keyFifths: sess.keyFifths, range: sightRange(inst, sess.clef, sess.level) });
+    sess.passage = composePassage({ meter: sess.meter, level: sess.level, measures: sess.measures, keyFifths: sess.keyFifths, range: sess.range });
     sess.count++;
     sess.attempts = 0;
     sess.result = null;
@@ -6312,7 +6398,7 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.10.1';
+const VERSION = '1.11.0';
 
 return { VERSION };
 })();
