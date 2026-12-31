@@ -5687,6 +5687,45 @@ const STRING_TABLE = STRINGS;
 return { STRING_TABLE, hasStringFingerings, stringFingering, stringLabels };
 })();
 
+// ---- js/piano.js
+const __m_js_piano = (() => {
+// Standard piano fingerings for major scales (1 = thumb … 5 = little finger).
+// For each key (by tonic pitch class): fingers for degrees 1–7 going up, the finger on the
+// tonic in the middle of a 2-octave scale, and the finger on the top note.
+// Going down uses the same finger on each note.
+const CMAJ_RH = { up: [1, 2, 3, 1, 2, 3, 4], mid: 1, top: 5 };
+const CMAJ_LH = { up: [5, 4, 3, 2, 1, 3, 2], mid: 1, top: 1 };
+const FLAT_LH = { up: [3, 2, 1, 4, 3, 2, 1], mid: 3, top: 3 };
+const MAJOR = {
+  0: { rh: CMAJ_RH, lh: CMAJ_LH },                                          // C
+  7: { rh: CMAJ_RH, lh: CMAJ_LH },                                          // G
+  2: { rh: CMAJ_RH, lh: CMAJ_LH },                                          // D
+  9: { rh: CMAJ_RH, lh: CMAJ_LH },                                          // A
+  4: { rh: CMAJ_RH, lh: CMAJ_LH },                                          // E
+  11: { rh: CMAJ_RH, lh: { up: [4, 3, 2, 1, 4, 3, 2], mid: 1, top: 1 } },   // B / C♭
+  6: { rh: { up: [2, 3, 4, 1, 2, 3, 1], mid: 2, top: 2 }, lh: { up: [4, 3, 2, 1, 3, 2, 1], mid: 4, top: 4 } }, // F♯ / G♭
+  1: { rh: { up: [2, 3, 1, 2, 3, 4, 1], mid: 2, top: 2 }, lh: FLAT_LH },    // D♭ / C♯
+  8: { rh: { up: [3, 4, 1, 2, 3, 1, 2], mid: 3, top: 3 }, lh: FLAT_LH },    // A♭
+  3: { rh: { up: [3, 1, 2, 3, 4, 1, 2], mid: 3, top: 3 }, lh: FLAT_LH },    // E♭
+  10: { rh: { up: [4, 1, 2, 3, 1, 2, 3], mid: 4, top: 4 }, lh: FLAT_LH },   // B♭
+  5: { rh: { up: [1, 2, 3, 4, 1, 2, 3], mid: 1, top: 4 }, lh: CMAJ_LH },    // F
+};
+
+const hasPianoFingerings = (id) => id === 'piano' || id === 'keyboard';
+
+/** Finger for scale degree d (0 = bottom tonic … top) of a major scale, or null. */
+function pianoScaleFinger(tonicMidi, hand, d, top) {
+  const t = MAJOR[((tonicMidi % 12) + 12) % 12]?.[hand];
+  if (!t) return null;
+  if (d === 0) return t.up[0];
+  if (d === top) return t.top;
+  if (d % 7 === 0) return t.mid;
+  return t.up[d % 7];
+}
+
+return { hasPianoFingerings, pianoScaleFinger };
+})();
+
 // ---- js/scales/page.js
 const __m_js_scales_page = (() => {
 // Scales & arpeggios page: choose scale type, key and octaves, play it after a count-in,
@@ -5701,6 +5740,7 @@ const { clefsOf, detectionProfile } = __m_js_instruments;
 const { CLEFS } = __m_js_staff;
 const { fingeringFor, hasFingerings, canUseFourValves } = __m_js_fingerings;
 const { stringLabels, hasStringFingerings } = __m_js_strings;
+const { hasPianoFingerings, pianoScaleFinger } = __m_js_piano;
 const { hasWoodwindFingerings, woodwindDiagram, woodwindNote } = __m_js_woodwind_view;
 function initScales({ $, st, save, show, engine, keepAwake, recordSession, getInst }) {
   const C = (st.scales ||= {});
@@ -5720,7 +5760,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
   const minor = () => C.type !== 'major';
   const concertKey = () => (minor() ? C.minorKey : C.key);
   const clefOf = (inst) => (C.clef && inst.clefs[C.clef] ? C.clef : clefsOf(inst)[0]);
-  const fingerSupport = (inst) => hasFingerings(inst.id) || hasStringFingerings(inst.id) || hasWoodwindFingerings(inst.id);
+  const fingerSupport = (inst) => hasFingerings(inst.id) || hasStringFingerings(inst.id) || hasWoodwindFingerings(inst.id) || hasPianoFingerings(inst.id);
 
   function current(inst) {
     const clef = clefOf(inst);
@@ -5762,7 +5802,7 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     $('c-fing').querySelectorAll('button[data-v="true"]').forEach(b => { b.disabled = !fs; });
     $('c-valves').hidden = !(fs && C.fingerings && canUseFourValves(inst.id));
     seg($('c-valves'), [['3', '3 valves'], ['4', '4 valves']], st.setup.fourValves ? '4' : '3', (v) => { st.setup.fourValves = v === '4'; save(); });
-    $('c-fing-note').textContent = fs ? (hasWoodwindFingerings(inst.id) ? `A key diagram for each note of the scale, under the music (filled = pressed).${woodwindNote(inst.id) ? ' ' + woodwindNote(inst.id) : ''}` : inst.id.includes('trombone') ? 'Slide positions under each note.' : inst.family === 'Strings' ? 'String and finger under each note (L = low, H = high).' : 'Valve fingerings under each note.')
+    $('c-fing-note').textContent = fs ? (hasPianoFingerings(inst.id) ? (C.kind === 'scale' && C.type === 'major' ? 'Finger numbers under each note: right hand in treble clef, left hand in bass clef (1 = thumb).' : 'Piano fingerings are shown for major scales so far.') : hasWoodwindFingerings(inst.id) ? `A key diagram for each note of the scale, under the music (filled = pressed).${woodwindNote(inst.id) ? ' ' + woodwindNote(inst.id) : ''}` : inst.id.includes('trombone') ? 'Slide positions under each note.' : inst.family === 'Strings' ? 'String and finger under each note (L = low, H = high).' : 'Valve fingerings under each note.')
       : inst.family === 'Woodwinds' ? 'Woodwind fingerings are coming soon.' : inst.id === 'doublebass' ? 'Double bass fingerings are coming soon.' : 'Fingerings aren\u2019t available for this instrument.';
     seg($('c-clicks'), [['false', 'Off'], ['true', 'On']], String(C.clicks), (v) => { C.clicks = v === 'true'; save(); });
     $('c-tempo').textContent = C.tempo;
@@ -5807,6 +5847,12 @@ function initScales({ $, st, save, show, engine, keepAwake, recordSession, getIn
     const inst = sess.inst;
     if (!C.fingerings || !fingerSupport(inst) || hasWoodwindFingerings(inst.id)) return null;
     const evs = sess.passage.measures.flat().filter(e => !e.rest);
+    if (hasPianoFingerings(inst.id)) {
+      if (C.kind !== 'scale' || C.type !== 'major') return null;
+      const hand = sess.clef === 'bass' ? 'lh' : 'rh';
+      const tonic = evs[0].midi, top = Math.max(...evs.map(e => e.degree));
+      return (k) => String(pianoScaleFinger(tonic, hand, evs[k].degree, top) ?? '');
+    }
     if (hasStringFingerings(inst.id)) {
       const ls = stringLabels(inst.id, evs.map(e => e.midi));
       return (k) => ls[k];
