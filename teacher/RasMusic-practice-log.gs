@@ -91,7 +91,7 @@ function reply(obj) {
 
 // ---------------------------------------------------------------- leaderboard slide
 // A Google Slides slide showing the top five students by time in the app this week.
-// Set up once from the sheet: RasMusic menu > Set up leaderboard slide. It then refreshes every hour
+// Set up once from the sheet: RasMusic menu > Set up leaderboard slide. It then refreshes every 5 minutes
 // (and any time you choose RasMusic > Update leaderboard slide now).
 const DECK_TITLE = 'RasMusic: Top practicers this week';
 const BRAND = '#2343c4';
@@ -109,10 +109,10 @@ function setupLeaderboard() {
   ScriptApp.getProjectTriggers()
     .filter(t => t.getHandlerFunction() === 'updateLeaderboardSlide')
     .forEach(t => ScriptApp.deleteTrigger(t));
-  ScriptApp.newTrigger('updateLeaderboardSlide').timeBased().everyHours(1).create();
+  ScriptApp.newTrigger('updateLeaderboardSlide').timeBased().everyMinutes(5).create();
   updateLeaderboardSlide();
   const url = 'https://docs.google.com/presentation/d/' + deck.getId() + '/edit';
-  SpreadsheetApp.getUi().alert('Your leaderboard slide is ready. It updates every hour.\n\n' + url +
+  SpreadsheetApp.getUi().alert('Your leaderboard slide is ready. It updates every 5 minutes.\n\n' + url +
     '\n\nTip: the link is also saved in cell E1 of the "This week" tab.');
   const week = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('This week');
   week.getRange('E1').setValue('Leaderboard slide:'); week.getRange('F1').setValue(url);
