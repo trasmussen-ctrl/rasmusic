@@ -4005,6 +4005,7 @@ function initRhythm({ $, st, save, show, engine, keepAwake, recordSession }) {
       msg(parts.join(' · ') + '.' + tendency, res.score >= 70 ? 'warn' : 'bad');
       $('r-go').hidden = false;
       $('r-go').textContent = 'Try again';
+      $('r-next').textContent = sess.i + 1 >= sess.rounds ? 'Finish and see my score' : 'Next rhythm';
       $('r-next').hidden = false;
     }
   }
@@ -6538,7 +6539,7 @@ return { initScales };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.15.0';
+const VERSION = '1.16.0';
 
 return { VERSION };
 })();
