@@ -514,7 +514,7 @@ dialog::backdrop { background: rgb(0 0 0 / .45); }
 <body>
 <header class="bar">
   <button class="brand" id="go-home" aria-label="RasMusic home">
-    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="8" fill="currentColor" opacity=".18"/><path d="M5 10h22M5 14h22M5 18h22M5 22h22" stroke="currentColor" stroke-width="1.2"/><ellipse cx="15" cy="20" rx="3.6" ry="2.6" transform="rotate(-20 15 20)" fill="currentColor"/><path d="M18.3 19.2V7.5" stroke="currentColor" stroke-width="1.6"/></svg>
+    <svg viewBox="0 0 512 512" aria-hidden="true"><rect width="512" height="512" rx="112" fill="#13213f"/><g stroke="#f2c14e" stroke-opacity=".6" stroke-width="8"><path d="M64 236H448"/><path d="M64 276H448"/><path d="M64 316H448"/><path d="M64 356H448"/><path d="M64 396H448"/></g><path d="M82.4 191.7 108.2 194.0C108.8 223.5 108.8 253.0 108.8 282.8V295.4C108.8 325.2 108.8 354.7 108.2 383.7L82.4 386.3V396.0H183.9V386.3L157.5 383.7C156.6 354.5 156.6 325.0 156.6 294.9H170.4C192.4 294.9 199.3 306.3 203.3 329.8L211.6 369.4C214.5 392.6 229.1 400.3 255.5 400.3C269.8 400.3 277.8 398.9 289.6 396.0V386.3L264.1 384.5L255.2 337.6C250.3 309.2 240.0 293.2 202.5 288.3C247.7 281.4 263.5 259.3 263.5 235.9C263.5 201.8 236.0 182.0 185.9 182.0H82.4ZM157.5 192.9H173.5C202.5 192.9 217.7 208.4 217.7 236.7C217.7 262.8 205.3 284.3 173.3 284.3H156.6C156.6 251.3 156.6 221.8 157.5 192.9Z" fill="#f2c14e" stroke="#13213f" stroke-width="10" paint-order="stroke" stroke-linejoin="round"/><ellipse cx="336" cy="356" rx="26" ry="19" transform="rotate(-22 336 356)" fill="#f2c14e"/><rect x="354" y="256" width="9" height="100" fill="#f2c14e"/><path d="M386 292l24 24 48-58" fill="none" stroke="#4ade80" stroke-width="20" stroke-linecap="round" stroke-linejoin="round"/></svg>
     <span>RasMusic</span>
   </button>
   <div class="bar-actions">
@@ -3203,7 +3203,7 @@ return { CLASSES };
 // ---- js/version.js
 const __m_js_version = (() => {
 // App version: shown at the bottom of the home screen. build.py copies it into sw.js.
-const VERSION = '1.20.1';
+const VERSION = '1.21.0';
 
 return { VERSION };
 })();
@@ -6793,6 +6793,7 @@ const __m_js_changelog = (() => {
 // Version history shown from the home screen ("What's new"). Newest first.
 // Add an entry here with every release (and bump js/version.js).
 const CHANGELOG = [
+  { v: '1.21.0', date: 'December 31, 2026', items: ['New logo: a gold R standing on the staff, with a note and a green check, on navy. Remove and re-add RasMusic on your Home Screen to see the new icon there.'] },
   { v: '1.20.1', date: 'December 31, 2026', items: ['The class is now called GLAA Winds and Strings.'] },
   { v: '1.20.0', date: 'December 31, 2026', items: [
     'Practice time: the home screen shows today\u2019s and this week\u2019s time in the app.',
