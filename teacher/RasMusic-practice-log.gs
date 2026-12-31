@@ -88,3 +88,95 @@ function num(v) {
 function reply(obj) {
   return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
+
+// ---------------------------------------------------------------- leaderboard slide
+// A Google Slides slide showing the top five students by time in the app this week.
+// Set up once from the sheet: RasMusic menu > Set up leaderboard slide. It then refreshes every hour
+// (and any time you choose RasMusic > Update leaderboard slide now).
+const DECK_TITLE = 'RasMusic: Top practicers this week';
+const BRAND = '#2343c4';
+const MEDALS = ['#f5c542', '#d7dde5', '#d99a5b', '#ffffff', '#ffffff'];
+
+function onOpen() {
+  SpreadsheetApp.getUi().createMenu('RasMusic')
+    .addItem('Set up leaderboard slide', 'setupLeaderboard')
+    .addItem('Update leaderboard slide now', 'updateLeaderboardSlide')
+    .addToUi();
+}
+
+function setupLeaderboard() {
+  const deck = getDeck();
+  ScriptApp.getProjectTriggers()
+    .filter(t => t.getHandlerFunction() === 'updateLeaderboardSlide')
+    .forEach(t => ScriptApp.deleteTrigger(t));
+  ScriptApp.newTrigger('updateLeaderboardSlide').timeBased().everyHours(1).create();
+  updateLeaderboardSlide();
+  const url = 'https://docs.google.com/presentation/d/' + deck.getId() + '/edit';
+  SpreadsheetApp.getUi().alert('Your leaderboard slide is ready. It updates every hour.\n\n' + url +
+    '\n\nTip: the link is also saved in cell E1 of the "This week" tab.');
+  const week = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('This week');
+  week.getRange('E1').setValue('Leaderboard slide:'); week.getRange('F1').setValue(url);
+}
+
+function getDeck() {
+  const props = PropertiesService.getScriptProperties();
+  const id = props.getProperty('DECK_ID');
+  if (id) { try { return SlidesApp.openById(id); } catch (e) { /* deleted: make a new one */ } }
+  const deck = SlidesApp.create(DECK_TITLE);
+  props.setProperty('DECK_ID', deck.getId());
+  return deck;
+}
+
+function topFive() {
+  ensureWeekly();
+  SpreadsheetApp.flush();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName('This week');
+  return sheet.getRange('A2:B6').getValues()
+    .filter(r => r[0] !== '' && r[0] != null && String(r[0]).charAt(0) !== '#')
+    .map(r => ({ name: String(r[0]), minutes: Math.round(Number(r[1]) || 0) }));
+}
+
+function updateLeaderboardSlide() {
+  const deck = getDeck();
+  const slide = deck.getSlides()[0] || deck.appendSlide();
+  slide.getPageElements().forEach(e => e.remove());
+  const W = deck.getPageWidth(), H = deck.getPageHeight();
+  slide.getBackground().setSolidFill(BRAND);
+
+  const tz = Session.getScriptTimeZone();
+  const now = new Date();
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7));
+  text(slide, 'Top practicers this week', 30, 18, W - 60, 46, 30, '#ffffff', true, 'CENTER');
+  text(slide, 'Time in RasMusic since Monday, ' + Utilities.formatDate(monday, tz, 'MMMM d') +
+    '  ·  updated ' + Utilities.formatDate(now, tz, 'EEE h:mm a'), 30, 62, W - 60, 24, 13, '#c9d3ff', false, 'CENTER');
+
+  const rows = topFive();
+  const top = 98, rowH = (H - top - 22) / 5, gap = 8, left = 70, width = W - 140;
+  for (let i = 0; i < 5; i++) {
+    const y = top + i * rowH;
+    const r = rows[i];
+    const card = slide.insertShape(SlidesApp.ShapeType.ROUND_RECTANGLE, left, y, width, rowH - gap);
+    card.getFill().setSolidFill('#ffffff', i < 3 ? 0.18 : 0.10);
+    card.getBorder().setTransparent();
+    const badge = slide.insertShape(SlidesApp.ShapeType.ELLIPSE, left + 12, y + (rowH - gap - 34) / 2, 34, 34);
+    badge.getFill().setSolidFill(MEDALS[i]);
+    badge.getBorder().setTransparent();
+    styleText(badge.getText().setText(String(i + 1)), 16, BRAND, true, 'CENTER');
+    badge.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
+    const nameBox = text(slide, r ? r.name : '—', left + 60, y, width * 0.6, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'START');
+    nameBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
+    const minBox = text(slide, r ? r.minutes + ' min' : '', left + width * 0.6, y, width * 0.4 - 20, rowH - gap, i === 0 ? 24 : 20, '#ffffff', true, 'END');
+    minBox.setContentAlignment(SlidesApp.ContentAlignment.MIDDLE);
+  }
+}
+
+function text(slide, str, x, y, w, h, size, color, bold, align) {
+  const box = slide.insertTextBox(str, x, y, w, h);
+  styleText(box.getText(), size, color, bold, align);
+  return box;
+}
+function styleText(range, size, color, bold, align) {
+  range.getTextStyle().setFontFamily('Arial').setFontSize(size).setForegroundColor(color).setBold(bold);
+  range.getParagraphStyle().setParagraphAlignment(SlidesApp.ParagraphAlignment[align]);
+  return range;
+}
